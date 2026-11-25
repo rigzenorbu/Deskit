@@ -216,6 +216,8 @@ export async function seedIfEmpty(db: Db) {
   for (const id of [villageIds[0], villageIds[3], villageIds[6], villageIds[8], villageIds[10]]) {
     await db.query('INSERT INTO assignments (user_id, village_id) VALUES ($1,$2)', [ids.collector, id]);
   }
+  // the demo supervisor looks after every demo village (and so chooses their questions)
+  for (const id of villageIds) await db.query('INSERT INTO assignments (user_id, village_id) VALUES ($1,$2)', [ids.supervisor, id]);
   await audit(db, null, 'seed_demo', 'database', null, { villages: villageIds.length, surveys });
   return { seeded: 'demo' as const, surveys };
 }

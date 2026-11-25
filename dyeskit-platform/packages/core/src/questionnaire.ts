@@ -352,38 +352,123 @@ export const SECTIONS: Section[] = [
   },
 ];
 
+/* ------------------------------------------------- questions added by admins */
+/**
+ * Questions admins and supervisors add in the app (More → Questions), on top of the built-in ones
+ * above. They are stored in the database and loaded with applyQuestionConfig(), which puts them
+ * into SECTIONS / ITEMS / DIM_ITEMS in place — so the survey form, scoring, the export, reports,
+ * dashboards and Ask the data all see them without knowing they were added later.
+ *
+ * Ids are X1, X2… and are never reused. A removed question is "archived": it is no longer asked
+ * or scored, but earlier answers to it still show and export.
+ */
+export type CustomType = 'single' | 'multi' | 'number' | 'text';
+export interface CustomQuestion {
+  id: string;
+  section: string;
+  q: string;
+  help?: string;
+  type: CustomType;
+  options?: Option[];
+  /** set when the question counts toward this dimension's score (single choice only) */
+  dim?: DimensionId;
+  unit?: string;
+  archived?: boolean;
+}
+export interface QuestionConfig {
+  custom: CustomQuestion[];
+  /** village id → ids of questions NOT asked in that village (built-in or added) */
+  off: Record<string, string[]>;
+}
+
+/** The dimension each section scores in — the default when an added question is scored. */
+export const SECTION_DIM: Record<string, DimensionId | undefined> = { B: 'phy', C: 'emo', D: 'soc', E: 'env', F: 'fin', G: 'int', H: 'spi' };
+export const CUSTOM_TYPES: { id: CustomType; label: string }[] = [
+  { id: 'single', label: 'Choose one' }, { id: 'multi', label: 'Tick several' }, { id: 'number', label: 'Number' }, { id: 'text', label: 'Written answer' },
+];
+
+/** The built-in questions of each section, kept so the added ones can be laid on top again. */
+const BUILT_IN: Record<string, Item[]> = Object.fromEntries(SECTIONS.map(s => [s.id, s.items.slice()]));
+export const isBuiltIn = (id: string) => Object.values(BUILT_IN).some(items => items.some(i => i.id === id));
+
+/** Questions that are always asked: the village and the required profile questions (codes, filters). */
+export const ALWAYS_ASKED = new Set(Object.values(BUILT_IN).flat().filter(i => i.required || i.type === 'village').map(i => i.id));
+
+let CONFIG: QuestionConfig = { custom: [], off: {} };
+let OFF = new Map<number, Set<string>>();
+let ARCHIVED = new Set<string>();
+
 /** Every question by id. */
 export const ITEMS: Record<string, Item & { section: string }> = {};
-for (const s of SECTIONS) for (const it of s.items) ITEMS[it.id] = { ...it, section: s.id };
-
 /**
  * The number people see: section letter + position (C1, C2, C3…), always in order with no gaps.
  * The id (it.id) is what answers are stored under and never changes, so a removed question's id
  * is never reused and earlier surveys keep their meaning — the shown number can change freely.
  */
 export const QUESTION_NO: Record<string, string> = {};
-for (const s of SECTIONS) {
-  let n = 0;
-  // a follow-up shares the number of the question it follows: B2 → B2a
-  for (const it of s.items) QUESTION_NO[it.id] = it.showIf && QUESTION_NO[it.showIf.item] ? `${QUESTION_NO[it.showIf.item]}a` : `${s.id}${++n}`;
-}
 export const questionNo = (id: string) => QUESTION_NO[id] ?? id;
-
 /** Scored questions, in questionnaire order. */
-export const SCORED_ITEMS = Object.values(ITEMS).filter(i => i.dim);
-
+export const SCORED_ITEMS: (Item & { section: string })[] = [];
 /** Scored questions per dimension. */
-export const DIM_ITEMS = Object.fromEntries(
-  DIMENSIONS.map(d => [d.id, SCORED_ITEMS.filter(i => i.dim === d.id)]),
-) as Record<DimensionId, (Item & { section: string })[]>;
+export const DIM_ITEMS = Object.fromEntries(DIMENSIONS.map(d => [d.id, []])) as unknown as Record<DimensionId, (Item & { section: string })[]>;
 
-const filled = (v: unknown) => v !== undefined && v !== null && v !== '';
+function customItem(c: CustomQuestion): Item {
+  return {
+    id: c.id, q: c.q, type: c.type, ...(c.help ? { help: c.help } : {}),
+    ...(c.options?.length ? { options: c.options.map(o => ({ ...o })) } : {}),
+    // an archived question is no longer scored
+    ...(c.dim && c.type === 'single' && !c.archived ? { dim: c.dim, indicator: c.q.length > 40 ? c.q.slice(0, 38) + '…' : c.q } : {}),
+    ...(c.type === 'number' ? { min: 0, max: 100000, ...(c.unit ? { unit: c.unit } : {}) } : {}),
+  };
+}
+
+/** Rebuild every lookup from the built-in questions plus the added ones. */
+function rebuild() {
+  for (const s of SECTIONS) s.items = [...BUILT_IN[s.id], ...CONFIG.custom.filter(c => c.section === s.id).map(customItem)];
+  for (const k of Object.keys(ITEMS)) delete ITEMS[k];
+  for (const k of Object.keys(QUESTION_NO)) delete QUESTION_NO[k];
+  for (const s of SECTIONS) for (const it of s.items) ITEMS[it.id] = { ...it, section: s.id };
+  for (const s of SECTIONS) {
+    let n = 0;
+    // a follow-up shares the number of the question it follows: B2 → B2a; archived ones keep their id
+    for (const it of s.items) {
+      if (ARCHIVED.has(it.id)) continue;
+      QUESTION_NO[it.id] = it.showIf && QUESTION_NO[it.showIf.item] ? `${QUESTION_NO[it.showIf.item]}a` : `${s.id}${++n}`;
+    }
+  }
+  SCORED_ITEMS.length = 0;
+  SCORED_ITEMS.push(...Object.values(ITEMS).filter(i => i.dim));
+  for (const d of DIMENSIONS) { DIM_ITEMS[d.id].length = 0; DIM_ITEMS[d.id].push(...SCORED_ITEMS.filter(i => i.dim === d.id)); }
+}
+
+/** Load the added questions and which questions each village asks (from the server). */
+export function applyQuestionConfig(cfg: QuestionConfig | null | undefined) {
+  CONFIG = { custom: cfg?.custom ?? [], off: cfg?.off ?? {} };
+  ARCHIVED = new Set(CONFIG.custom.filter(c => c.archived).map(c => c.id));
+  OFF = new Map(Object.entries(CONFIG.off).map(([v, ids]) => [Number(v), new Set(ids.filter(id => !ALWAYS_ASKED.has(id)))]));
+  rebuild();
+}
+export const questionConfig = (): QuestionConfig => CONFIG;
+export const isArchived = (id: string) => ARCHIVED.has(id);
 
 /**
- * Should a conditional question be shown, given the answers so far? Also shown when the
- * question it depends on was never asked but it has an answer — a survey from an earlier
- * questionnaire (e.g. height and weight before v3.1 asked B1s).
+ * Is this question asked? Not if it was removed (archived), or turned off for the village.
+ * Without a village, only removed questions are left out.
  */
-export const isShown = (item: Item, answers: Record<string, unknown>) =>
-  !item.showIf || item.showIf.in.includes(String(answers[item.showIf.item] ?? ''))
-  || (!filled(answers[item.showIf.item]) && filled(answers[item.id]));
+export const isAsked = (id: string, villageId?: number | null) =>
+  !!ITEMS[id] && !ARCHIVED.has(id) && !(villageId && OFF.get(Number(villageId))?.has(id));
+
+rebuild();
+
+const filled = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
+
+/**
+ * Should a question be shown, given the answers so far? Not when it is not asked in this village
+ * (unless it already has an answer — a survey from before it was turned off keeps it). A
+ * conditional question also shows when the question it depends on was never asked but it has an
+ * answer — a survey from an earlier questionnaire (e.g. height and weight before v3.1 asked B1s).
+ */
+export const isShown = (item: Item, answers: Record<string, unknown>, villageId?: number | null) =>
+  (isAsked(item.id, villageId) || filled(answers[item.id]))
+  && (!item.showIf || item.showIf.in.includes(String(answers[item.showIf.item] ?? ''))
+    || (!filled(answers[item.showIf.item]) && filled(answers[item.id])));

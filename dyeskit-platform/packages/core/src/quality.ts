@@ -24,7 +24,7 @@ export const QUALITY_RULES = {
   straightLineMin: 8,
 };
 
-const SCALE_ITEMS = Object.values(ITEMS).filter(i => i.type === 'scale').map(i => i.id);
+
 
 export function surveyIssues(s: { answers: Answers; score: HouseholdScore | null; durationMin: number | null }): SurveyIssue[] {
   const out: SurveyIssue[] = [];
@@ -52,7 +52,7 @@ export function surveyIssues(s: { answers: Answers; score: HouseholdScore | null
   const working = (Number(jobs?.permanent) || 0) + (Number(jobs?.temporary) || 0);
   if (size !== null && working > size) out.push({ id: 'jobs', label: `More people with a job (${working}) than in the family (${size})` });
 
-  const scale = SCALE_ITEMS.map(id => a[id]).filter(v => v !== undefined && v !== null && v !== '');
+  const scale = Object.values(ITEMS).filter(i => i.type === 'scale').map(i => i.id).map(id => a[id]).filter(v => v !== undefined && v !== null && v !== '');
   if (scale.length >= R.straightLineMin && new Set(scale.map(String)).size === 1) {
     out.push({ id: 'same_answer', label: `Same answer to all ${scale.length} agreement questions` });
   }

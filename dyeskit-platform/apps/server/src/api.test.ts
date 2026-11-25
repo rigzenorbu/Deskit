@@ -575,3 +575,112 @@ test('a printable household report: supervisors, admins and the household itself
   assert.doesNotMatch(own.body, new RegExp(`${mine.village} average`));
   assert.equal((await call('GET', `/api/submissions/${mine.id}`, 'sonam')).body.canReport, true);
 });
+
+// last: it adds questions, which every later survey would see
+test('questions: add one, ask it only in some villages, turn built-in ones off per village — everywhere follows', async () => {
+  const chl = await villageId('leh', 'CHL');
+  const pdm = await villageId('zanskar', 'PDM');
+  // only admins and supervisors
+  for (const who of ['analyst', 'household', 'sonam']) {
+    assert.equal((await call('POST', '/api/questions', who, { section: 'E', q: 'Any?', type: 'text' })).status, 403, who);
+    assert.equal((await call('PATCH', '/api/question-settings', who, { villageIds: [chl], items: { E3: false } })).status, 403);
+  }
+  // checks: points needed when scored; only "choose one" can be scored
+  assert.equal((await call('POST', '/api/questions', 'admin2', { section: 'E', q: 'Glacier stream nearby?', type: 'single', dim: 'env',
+    options: [{ label: 'Yes' }, { label: 'No', points: 0 }] })).status, 400);
+  assert.equal((await call('POST', '/api/questions', 'admin2', { section: 'E', q: 'Which?', type: 'multi', dim: 'env',
+    options: [{ label: 'A' }, { label: 'B' }] })).status, 400);
+
+  // supervisors change only the villages assigned to them
+  const sup = (await call('GET', '/api/users', 'admin2')).body.rows.find((r: any) => r.email === 's@t.org');
+  assert.equal((await call('PATCH', '/api/question-settings', 'supervisor', { villageIds: [chl], items: { E3: false } })).status, 403);   // none yet
+  assert.equal((await call('PATCH', `/api/users/${sup.id}`, 'admin2', { villages: [chl] })).status, 200);
+  assert.equal((await call('PATCH', '/api/question-settings', 'supervisor', { villageIds: [pdm], items: { E3: false } })).status, 403);
+  assert.equal((await call('POST', '/api/questions', 'supervisor', { section: 'E', q: 'Any stream?', type: 'text', villageIds: [chl, pdm] })).status, 403);
+
+  // a scored question, asked only in Choglamsar
+  const added = await call('POST', '/api/questions', 'supervisor', { section: 'E', q: 'Is there a glacier stream the village relies on?', type: 'single', dim: 'env',
+    options: [{ label: 'Yes, reliable', points: 100 }, { label: 'Yes, drying up', points: 30 }, { label: 'No', points: 0 }, { label: "Don't know", neutral: true }],
+    villageIds: [chl] });
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  const x = added.body.question;
+  assert.match(x.id, /^X\d+$/);
+  assert.deepEqual(x.options.map((o: any) => o.v), ['yes_reliable', 'yes_drying_up', 'no', 'DK']);
+  // …and an unscored one everywhere
+  const note = (await call('POST', '/api/questions', 'admin2', { section: 'I', q: 'Does the household keep yaks?', type: 'single', options: [{ label: 'Yes' }, { label: 'No' }] })).body.question;
+
+  // every phone receives them with the reference data, and which villages ask what
+  const meta = (await call('GET', '/api/meta', 'sonam')).body;
+  assert.ok(meta.questionConfig.custom.some((c: any) => c.id === x.id));
+  assert.ok(meta.questionConfig.off[pdm].includes(x.id));
+  assert.ok(!meta.questionConfig.off[chl]?.includes(x.id));
+  assert.ok(meta.questionnaire.sections.find((s: any) => s.id === 'E').items.some((i: any) => i.id === x.id));
+
+  // a survey answering it: scored in Environmental, in the export with a readable value
+  const id = randomUUID();
+  const up = (await call('POST', '/api/sync', 'admin2', { surveys: [{ client_id: id, village_id: chl, consent: true, answers: { ...fullAnswers, [x.id]: 'yes_drying_up', [note.id]: 'yes' } }] })).body.results[0];
+  assert.ok(up.ok, up.error);
+  const sub = (await call('GET', `/api/submissions/${id}`, 'admin2')).body;
+  assert.equal(sub.score.questions[x.id].points, 30);
+  assert.equal(sub.score.dims.env.total, 7);        // B10, E1, E3, E4, E5, E6 and the added question
+  // cells may be quoted and hold commas (e.g. the family roster)
+  const cells = (line: string) => [...line.matchAll(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)].map(m => m[1].replace(/^"|"$/g, '').replace(/""/g, '"')).slice(0, -1);
+  const csv = (await call('GET', '/api/export.csv?round=all', 'admin2')).body as string;
+  const [head, ...lines] = csv.split('\n');
+  const col = cells(head).indexOf(x.id);
+  assert.ok(col > 0);
+  assert.equal(cells(lines.find(l => l.startsWith(id))!)[col], 'yes_drying_up');
+  assert.ok(cells(head).includes(note.id));
+
+  // turn two Environmental questions off in Choglamsar: they no longer count against its surveys
+  assert.equal((await call('PATCH', '/api/question-settings', 'admin2', { villageIds: [chl], items: { A5: false } })).status, 400);  // always asked
+  const off = await call('PATCH', '/api/question-settings', 'supervisor', { villageIds: [chl], items: { E3: false, E4: false } });
+  assert.equal(off.status, 200);
+  assert.ok(off.body.rescored >= 1);
+  const small = { ...fullAnswers } as Record<string, unknown>;
+  delete small.E3; delete small.E4;
+  const id2 = randomUUID();
+  await call('POST', '/api/sync', 'admin2', { surveys: [{ client_id: id2, village_id: chl, consent: true, answers: small }] });
+  const s2 = (await call('GET', `/api/submissions/${id2}`, 'admin2')).body.score;
+  assert.equal(s2.dims.env.total, 5);              // B10, E1, E5, E6 and the added question
+  assert.equal(s2.questions.E3, undefined);
+  // the first survey answered E3 and E4 before they were turned off: they still count for it
+  assert.equal((await call('GET', `/api/submissions/${id}`, 'admin2')).body.score.dims.env.total, 7);
+
+  // editing: points change rescores; a chosen option cannot be removed, only reworded
+  const edit = await call('PATCH', `/api/questions/${x.id}`, 'admin2', { options: x.options.map((o: any) => o.v === 'yes_drying_up' ? { ...o, points: 40 } : o) });
+  assert.equal(edit.status, 200, JSON.stringify(edit.body));
+  assert.equal((await call('GET', `/api/submissions/${id}`, 'admin2')).body.score.questions[x.id].points, 40);
+  assert.equal((await call('PATCH', `/api/questions/${x.id}`, 'admin2', { options: x.options.filter((o: any) => o.v !== 'yes_drying_up') })).status, 409);
+  assert.equal((await call('PATCH', `/api/questions/${x.id}`, 'admin2', { type: 'multi' })).status, 400);
+  assert.equal((await call('PATCH', '/api/questions/E3', 'admin2', { q: 'Reworded' })).status, 400);   // built-in: on/off only
+
+  // removing a question: no longer scored or asked, but earlier answers still show and export
+  assert.equal((await call('PATCH', `/api/questions/${x.id}`, 'admin2', { archived: true })).status, 200);
+  const after = (await call('GET', `/api/submissions/${id}`, 'admin2')).body;
+  assert.equal(after.score.questions[x.id], undefined);
+  assert.equal(after.answers[x.id], 'yes_drying_up');
+  assert.ok(((await call('GET', '/api/export.csv?round=all', 'admin2')).body as string).split('\n')[0].split(',').includes(x.id));
+  assert.equal((await call('PATCH', `/api/questions/${x.id}`, 'admin2', { archived: false })).status, 200);
+
+  const list = (await call('GET', '/api/questions', 'supervisor')).body;
+  assert.equal(list.answered[x.id], 1);
+  assert.ok(list.alwaysAsked.includes('A1'));
+  assert.deepEqual(list.villages, [chl]);
+  assert.deepEqual(list.editable, [x.id]);          // their own question, not the admin's
+  assert.equal((await call('PATCH', `/api/questions/${note.id}`, 'supervisor', { q: 'Does the household keep yaks or dzo?' })).status, 403);
+  assert.equal((await call('PATCH', `/api/questions/${x.id}`, 'supervisor', { help: 'Ask about summer' })).status, 200);
+  // a supervisor's question without villages given goes to their villages only, never everywhere
+  const theirs = (await call('POST', '/api/questions', 'supervisor', { section: 'I', q: 'Does the household grow apricots?', type: 'single', options: [{ label: 'Yes' }, { label: 'No' }] })).body.question;
+  const cfg = (await call('GET', '/api/meta', 'admin2')).body.questionConfig;
+  assert.ok(cfg.off[pdm].includes(theirs.id));
+  assert.ok(!(cfg.off[chl] ?? []).includes(theirs.id));
+  // a village added later does not ask questions meant for chosen villages, but asks the ones for everywhere
+  const nv = (await call('POST', '/api/villages', 'admin2', { name: 'Testgang', district: 'leh' })).body.id;
+  const cfg2 = (await call('GET', '/api/meta', 'admin2')).body.questionConfig;
+  assert.ok(cfg2.off[nv].includes(x.id) && cfg2.off[nv].includes(theirs.id));
+  assert.ok(!cfg2.off[nv].includes(note.id));
+  // turned back on
+  await call('PATCH', '/api/question-settings', 'admin2', { villageIds: [chl], items: { E3: true, E4: true } });
+  assert.ok(!((await call('GET', '/api/meta', 'admin2')).body.questionConfig.off[chl] ?? []).includes('E3'));
+});

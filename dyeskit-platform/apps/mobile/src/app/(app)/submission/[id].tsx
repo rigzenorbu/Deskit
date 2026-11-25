@@ -60,7 +60,7 @@ export default function SubmissionDetail() {
   if (q.error || !q.data) return <View style={{ flex: 1, backgroundColor: c.bg }}><TopBar title="Survey" /><Screen><ErrorBox error={q.error} onRetry={() => q.refetch()} /></Screen></View>;
   const { submission: s, answers, history } = q.data;
   const shown = editing ? draft : answers;
-  const score = editing ? scoreHousehold(draft) : q.data.score;
+  const score = editing ? scoreHousehold(draft, s.villageId) : q.data.score;
   const changed = () => {
     const out: Answers = {};
     for (const k of new Set([...Object.keys(answers), ...Object.keys(draft)])) {
@@ -119,11 +119,11 @@ export default function SubmissionDetail() {
           </Row>
         ) : null}
 
-        {SECTIONS.map(sec => (
+        {SECTIONS.filter(sec => sec.items.some(it => isShown(it, shown, editing ? s.villageId : undefined))).map(sec => (
           <View key={sec.id}>
             <SectionTitle title={sec.title} />
             <Card style={{ gap: 2 }}>
-              {sec.items.filter(it => isShown(it, shown)).map(it => {
+              {sec.items.filter(it => isShown(it, shown, editing ? s.villageId : undefined)).map(it => {
                 const qs_ = score.questions[it.id];
                 return (
                   <View key={it.id} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line }}>

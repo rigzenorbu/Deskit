@@ -49,6 +49,22 @@ dyeskit-platform/
   Self-reported surveys count in dashboards only after a supervisor approves them.
 - **Privacy policy** in the app and public at `/privacy` (needed for the app stores). **Before
   publishing, fill in the organisation details in `packages/core/src/privacy.ts`.**
+- **Your own questions, and which ones each village asks** (More → Questions, admins and
+  supervisors). Add a question to any part of the survey — choose one, tick several, a number or a
+  written answer — asked in every village or only in the villages you choose. A "choose one" question
+  can count toward a dimension's score, with points you give each answer. It shows up everywhere the
+  built-in questions do: the survey form, scores, the spreadsheet export, household, village and
+  district reports, dashboards and Ask the data. For each village, any question can be turned off,
+  one by one or a whole part at once, and the choice copied to every village in the district; a
+  question turned off is not asked there and does not count against that village's scores. Built-in
+  questions keep their wording and points; the village, age, gender, family and education questions
+  are always asked (codes and filters need them). Added questions can be reworded, re-pointed (scores
+  are recalculated) or removed — earlier answers stay in the export. Phones pick up changes the next
+  time they connect. The same can be done inside the survey: each part has "Choose questions" and
+  "Add a question here" for the survey's village. Admins change every village and any added
+  question; supervisors only the villages assigned to them (Users & approvals) and the questions they
+  added. Field researchers and household members never see these buttons — they get the questions
+  their village asks.
 - **Survey rounds** (2026, 2027…). Admins start a new round each year (More → Survey rounds).
   Dashboards show the current round and **"Change since last round"** for Ladakh, each district and
   each village. A household surveyed again keeps its code (field researchers pick "This household
@@ -177,7 +193,8 @@ contain "test" — it is wiped).
 | To change… | Edit |
 |---|---|
 | The logo | Replace `apps/mobile/assets/images/logo.png` (1024×1024). For the app icon also replace `icon.png`, `android-icon-foreground.png` (logo on transparent, centred in the middle two-thirds), `android-icon-background.png`, `android-icon-monochrome.png`, `splash-icon.png`, `favicon.png` |
-| A question or its points | `packages/core/src/questionnaire.ts`, then `npm test` and `npm run docs:scoring` |
+| A built-in question or its points | `packages/core/src/questionnaire.ts`, then `npm test` and `npm run docs:scoring` |
+| Questions for one region | No code: More → Questions in the app |
 | Villages or districts | `packages/core/src/districts.ts` |
 | Warning signs and thresholds | `packages/core/src/insights.ts` |
 | Colours and fonts | `apps/mobile/src/theme/index.ts` |

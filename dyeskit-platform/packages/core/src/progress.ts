@@ -1,7 +1,7 @@
 /**
  * How much of the questionnaire a household has filled in — counted over the questions that
  * are showing for them (a follow-up only counts once its condition is met; free-text notes do
- * not count). Used for the progress bar while filling in, and for the minimum before finishing.
+ * not count; nor do questions not asked in the household's village). Used for the progress bar while filling in, and for the minimum before finishing.
  */
 import { SECTIONS, isShown, type Item } from './questionnaire';
 import type { Answers } from './scoring';
@@ -24,9 +24,9 @@ const counts = (it: Item) => it.type !== 'text';
 export interface SectionProgress { id: string; answered: number; total: number; missing: string[] }
 export interface SurveyProgress { answered: number; total: number; percent: number; left: number; sections: SectionProgress[] }
 
-export function surveyProgress(answers: Answers): SurveyProgress {
+export function surveyProgress(answers: Answers, villageId?: number | null): SurveyProgress {
   const sections = SECTIONS.map(s => {
-    const items = s.items.filter(it => counts(it) && isShown(it, answers));
+    const items = s.items.filter(it => counts(it) && isShown(it, answers, villageId));
     const missing = items.filter(it => !answered(answers[it.id])).map(it => it.id);
     return { id: s.id, answered: items.length - missing.length, total: items.length, missing };
   });

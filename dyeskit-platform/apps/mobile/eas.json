@@ -26,6 +26,15 @@
         "EXPO_PUBLIC_API_URL": "https://dyeskit-live.onrender.com"
       }
     },
+    "demo": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://footage-participate-automobiles-buying.trycloudflare.com"
+      }
+    },
     "phone-test": {
       "distribution": "internal",
       "android": {

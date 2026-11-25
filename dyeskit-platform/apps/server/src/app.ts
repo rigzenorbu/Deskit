@@ -6,7 +6,7 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import {
-  BANDS, CONSENT_TEXT, DIMENSIONS, DISTRICTS, ITEMS, QUESTIONNAIRE_VERSION, ROLES, ROLE_RIGHTS, SCORING_VERSION, SECTIONS,
+  BANDS, CONSENT_TEXT, DIMENSIONS, DISTRICTS, ITEMS, QUESTIONNAIRE_VERSION, questionConfig, ROLES, ROLE_RIGHTS, SCORING_VERSION, SECTIONS,
   PUBLIC_MIN_SURVEYS, compareRounds, districtName, ORGANISATION, PRIVACY_POLICY, PRIVACY_UPDATED, RESPONDENT_SURVEY_LIMIT, maskPhone, normalizePhone, surveyIssues, computeDashboard, computeInsights, publicDashboard, scoreHousehold, SIGNALS, type Answers, type Role,
 } from '@dyeskit/core';
 import { audit, type Db } from './db';
@@ -14,12 +14,13 @@ import { CODE_MINUTES, checkCode, createCode, createTicket, redeemTicket } from 
 import { phoneSignInAvailable, revealCodes, sendSms } from './sms';
 import { householdReportHtml, reportHtml } from './report';
 import { SUGGESTIONS, ask, assistantMode, type ChatTurn } from './assistant';
+import { questionRoutes } from './questions';
 import {
   NO_PASSWORD, PASSWORD_RULE, assignedVillageIds, bearer, createSession, endSession, eraseUser, hashPassword, passwordOk, rightsOf, scopeOf,
   userFromToken, verifyPassword, type SessionUser,
 } from './auth';
 import {
-  applyFilters, counts, currentRound, getAnswers, issueChecker, loadRows, newVillageCode, parseFilters, rescore, rescoreOutdated, saveAnswers, storeUpload,
+  applyFilters, counts, currentRound, getAnswers, issueChecker, loadQuestionConfig, loadRows, newVillageCode, offForNewVillage, parseFilters, rescore, rescoreOutdated, saveAnswers, storeUpload,
   villagesInfo, type UploadedSurvey,
 } from './data';
 
@@ -36,6 +37,8 @@ type Q = Record<string, string | undefined>;
 
 export async function buildApp(db: Db, opts: { logger?: boolean; rateLimits?: boolean } = {}) {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 5 * 1024 * 1024, trustProxy: true });
+  // questions added in the app, and which questions each village asks
+  await loadQuestionConfig(db);
   // every method the API uses (the plugin's default leaves out PATCH and DELETE)
   await app.register(cors, { origin: true, methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] });
   if (opts.rateLimits !== false) {
@@ -263,6 +266,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; rateLimits?: bo
       user: u, rights: rightsOf(u), assigned: await assignedVillageIds(db, u.id),
       districts: DISTRICTS, villages, collectors, roles: ROLES,
       questionnaire: { version: QUESTIONNAIRE_VERSION, sections: SECTIONS, consent: CONSENT_TEXT },
+      // the phone applies this (applyQuestionConfig) and keeps it for offline surveys
+      questionConfig: questionConfig(),
       dimensions: DIMENSIONS, bands: BANDS, scoringVersion: SCORING_VERSION,
       rounds: (await db.query(
         `SELECT r.id, r.name, r.started_at, r.closed_at,
@@ -398,11 +403,11 @@ export async function buildApp(db: Db, opts: { logger?: boolean; rateLimits?: bo
         startedAt: s.started_at, submittedAt: s.submitted_at, durationMin: s.duration_min, deletedAt: s.deleted_at,
         questionnaireVersion: s.questionnaire_version, source: s.source, round: s.round_name,
       },
-      answers, score: scoreHousehold(answers), history,
+      answers, score: scoreHousehold(answers, s.village_id), history,
       issues: R.review || R.editAny ? await (async () => {
         const villageRows = await loadRows(db, [s.village_id]);
         const row = villageRows.find(r => r.id === s.id);
-        return row ? issueChecker(villageRows)(row) : surveyIssues({ answers, score: scoreHousehold(answers), durationMin: s.duration_min });
+        return row ? issueChecker(villageRows)(row) : surveyIssues({ answers, score: scoreHousehold(answers, s.village_id), durationMin: s.duration_min });
       })() : [],
       canEdit: R.editAny || householdOwns(u, s) || (R.read !== 'own' && s.collector_id === u.id && s.status !== 'approved'),
       canReview: R.review, canDelete: R.delete || householdOwns(u, s),
@@ -441,8 +446,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; rateLimits?: bo
     const html = householdReportHtml({
       householdCode: s.household_code, headName: s.head_name, village: s.village, district: s.district, roundName: s.round_name,
       submittedAt: s.submitted_at ? new Date(s.submitted_at).toISOString() : null, status: s.status,
-      score: scoreHousehold(answers), compare, signals, generatedBy: u.name,
-      previous: before ? { roundName: before.round_name, score: scoreHousehold(await getAnswers(db, before.id)) } : null,
+      score: scoreHousehold(answers, s.village_id), compare, signals, generatedBy: u.name,
+      previous: before ? { roundName: before.round_name, score: scoreHousehold(await getAnswers(db, before.id), s.village_id) } : null,
     });
     await audit(db, u, 'report', 'submission', s.id);
     reply.header('Content-Type', 'text/html; charset=utf-8');
@@ -789,6 +794,10 @@ export async function buildApp(db: Db, opts: { logger?: boolean; rateLimits?: bo
     const code = await newVillageCode(db, b.district!, b.name);
     const r = await db.query(`INSERT INTO villages (district, code, name, block, households, altitude_m, official) VALUES ($1,$2,$3,$4,$5,$6,false) RETURNING id`,
       [b.district, code, b.name.trim(), b.block?.trim() || null, Number(b.households) || 0, Number(b.altitude_m) || null]);
+    await offForNewVillage(db, r.rows[0].id);
+    await loadQuestionConfig(db);
+    // a supervisor looks after the villages they add (and chooses their questions)
+    if (u.role === 'supervisor') await db.query('INSERT INTO assignments (user_id, village_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [u.id, r.rows[0].id]);
     await audit(db, u, 'create_village', 'village', r.rows[0].id, { ...b, code });
     return { ok: true, id: r.rows[0].id, code };
   });
@@ -810,6 +819,9 @@ export async function buildApp(db: Db, opts: { logger?: boolean; rateLimits?: bo
     await audit(db, u, 'update_village', 'village', id, b);
     return { ok: true };
   });
+
+  /* --------------------------------------------------------- questions */
+  questionRoutes(app, db, signedIn);
 
   /* ------------------------------------------------------------- notes */
   app.get('/api/notes', async req => {

@@ -141,4 +141,4 @@ export async function syncNow(): Promise<{ uploaded: number; failed: number; off
 export const reopenSurvey = (id: string) => updateSurvey(id, { status: 'draft', error: undefined });
 
 /** How far through the questionnaire a survey is, 0–100 (the questions showing for this household). */
-export const progressOf = (s: LocalSurvey) => surveyProgress(s.answers).percent;
+export const progressOf = (s: LocalSurvey) => surveyProgress(s.answers, s.villageId).percent;

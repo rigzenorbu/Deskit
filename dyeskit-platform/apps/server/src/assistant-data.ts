@@ -5,15 +5,18 @@
  */
 import {
   AGE_GROUPS, BANDS, BMI_MIN_AGE, BMI_TABLE, DIMENSIONS, HOUSEHOLD_SIZES, ITEMS, NEUTRAL_POINTS, SECTIONS, ageGroupOf, bmiPoints,
-  familyOf, householdSize, measuresOf, questionNo, round1, type Answers, type Item, type SurveyRow,
+  familyOf, householdSize, isArchived, measuresOf, questionNo, round1, type Answers, type Item, type SurveyRow,
 } from '@dyeskit/core';
 
 export type QItem = Item & { section: string };
 
-/** Questions the assistant can report on: everything except free text and the village. */
-export const ASKABLE: QItem[] = Object.values(ITEMS).filter(i => i.type !== 'text' && i.type !== 'village');
+/**
+ * Questions the assistant can report on: everything except free text and the village — including
+ * questions added in the app, so this is worked out each time rather than once.
+ */
+export const askable = (): QItem[] => Object.values(ITEMS).filter(i => i.type !== 'text' && i.type !== 'village');
 
-const NO_TO_ID = new Map(Object.keys(ITEMS).map(id => [questionNo(id).toLowerCase(), id]));
+const noToId = (t: string) => Object.keys(ITEMS).find(id => questionNo(id).toLowerCase() === t);
 
 /**
  * Extra words people use for a topic, so "loans" finds F11 and "literacy" finds G6. Keyed by the
@@ -59,7 +62,7 @@ const wordsOf = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, ' '
 export function searchQuestions(text: string, opts: { curated?: boolean; limit?: number } = {}) {
   const q = wordsOf(text);
   if (!q.length) return [];
-  return ASKABLE.map(it => {
+  return askable().map(it => {
     const topic = new Set(wordsOf(TOPICS[it.id] ?? ''));
     const body = opts.curated ? new Set<string>() : new Set(wordsOf(`${it.q} ${it.indicator ?? ''} ${(it.options ?? []).map(o => o.label).join(' ')}`));
     const hits = q.filter(w => topic.has(w) || body.has(w));
@@ -71,8 +74,8 @@ export function searchQuestions(text: string, opts: { curated?: boolean; limit?:
 export function findQuestion(text: string | undefined): QItem | null {
   if (!text) return null;
   const t = text.trim().toLowerCase();
-  const id = NO_TO_ID.get(t) ?? Object.keys(ITEMS).find(k => k.toLowerCase() === t);
-  if (id) return ASKABLE.find(i => i.id === id) ?? null;
+  const id = noToId(t) ?? Object.keys(ITEMS).find(k => k.toLowerCase() === t);
+  if (id) return askable().find(i => i.id === id) ?? null;
   return searchQuestions(t)[0]?.item ?? null;
 }
 
@@ -82,7 +85,7 @@ export const dimName = (id: string | undefined) => DIMENSIONS.find(d => d.id ===
 
 /** The whole questionnaire in one compact block, for the AI's instructions. */
 export function catalogue() {
-  return SECTIONS.map(s => `${s.id}. ${s.title}\n` + s.items.filter(i => ASKABLE.some(x => x.id === i.id)).map(i => {
+  return SECTIONS.map(s => `${s.id}. ${s.title}\n` + s.items.filter(i => i.type !== 'text' && i.type !== 'village' && !isArchived(i.id)).map(i => {
     const opts = i.type === 'single' || i.type === 'scale' || i.type === 'multi' || i.type === 'rank3'
       ? ` [${(i.options ?? []).filter(o => !o.neutral).map(o => o.points === undefined ? o.label : `${o.label}=${o.points}`).join('; ')}]` : '';
     const kind = i.dim ? `${dimName(i.dim)}` : 'not scored';

@@ -47,7 +47,10 @@ each household, and each village. There are no formulas anywhere — only look-u
    for the answer chosen. "Don't know" or "Prefer not to answer" gives **${NEUTRAL_POINTS}** (the middle).
    A question that was skipped is simply left out.
 2. **Dimension score = the average of its answered questions.** A dimension counts only if at least
-   ${DIMENSION_MIN_SHARE * 100}% of its questions (and at least ${DIMENSION_MIN_QUESTIONS}) were answered.
+   ${DIMENSION_MIN_SHARE * 100}% of its questions (and at least ${DIMENSION_MIN_QUESTIONS}) were answered. Questions a village has
+   turned off (More → Questions) are not among "its questions" there, unless they were answered anyway.
+   Questions added in the app count like the built-in ones, with the points given to each answer; they
+   are not listed below — see More → Questions or the *How scores work* screen.
 3. **Household score = the average of its seven dimension scores.** Every dimension weighs the same.
    A household gets a score only when at least ${HOUSEHOLD_MIN_DIMENSIONS} of the 7 dimensions count.
 4. **The household score falls into one of seven bands** (table below).

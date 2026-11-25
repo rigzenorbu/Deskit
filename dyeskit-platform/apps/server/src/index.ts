@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, migrate } from './db';
 import { buildApp } from './app';
-import { rescoreOutdated, syncVillages } from './data';
+import { loadQuestionConfig, rescoreOutdated, syncVillages } from './data';
 import { seedIfEmpty } from './seed';
 
 // settings from apps/server/.env, if present (a host's dashboard settings take precedence)
@@ -21,6 +21,7 @@ if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 const db = await openDb();
 await migrate(db);
 const villages = await syncVillages(db);
+await loadQuestionConfig(db);
 const seed = await seedIfEmpty(db);
 const rescored = await rescoreOutdated(db);
 

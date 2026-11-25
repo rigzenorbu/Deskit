@@ -60,6 +60,14 @@ export async function scopeOf(db: Queryable, user: SessionUser) {
 }
 
 /**
+ * Villages whose questions the user may turn on or off: admins every village (null), supervisors
+ * only the villages assigned to them (Users & approvals), so one region cannot change another's survey.
+ */
+export async function questionScopeOf(db: Queryable, user: SessionUser) {
+  return user.role === 'admin' ? null : assignedVillageIds(db, user.id);
+}
+
+/**
  * Erase a person: name, email and phone are removed, they are signed out everywhere and lose
  * their villages. Their surveys stay (unlinked from them), so village scores do not change.
  * The freed email can register again. Used by "Delete my account" and by admins.

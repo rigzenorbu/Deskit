@@ -287,6 +287,27 @@ const MIGRATIONS: (string | ((q: Queryable) => Promise<void>))[] = [
      Positions before this came only from demo data, so they are not protected. */
   `ALTER TABLE villages ADD COLUMN location_source TEXT;
   `,
+  /* 7 — questions added in the app, and which questions each village asks. A question's
+     definition is kept as JSON (see CustomQuestion in @dyeskit/core); answers to it are stored
+     like any other answer. A question is turned off for a village by a row in question_off. */
+  `CREATE TABLE custom_questions (
+    n SERIAL PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    def JSONB NOT NULL,
+    created_by INTEGER REFERENCES users(id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE question_off (
+    village_id INTEGER NOT NULL REFERENCES villages(id),
+    item_id TEXT NOT NULL,
+    PRIMARY KEY (village_id, item_id)
+  );
+  `,
+  /* 8 — a question added for chosen villages only stays off in villages added later; who added
+     a question decides who may change it (supervisors change only their own). */
+  `ALTER TABLE custom_questions ADD COLUMN only_chosen BOOLEAN NOT NULL DEFAULT false;
+  `,
 ];
 
 export async function migrate(db: Db) {

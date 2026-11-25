@@ -5,14 +5,15 @@ import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, FadeInRight, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DIMENSIONS, ITEMS, MIN_FILLED_TO_FINISH, PROGRESS_MILESTONES, SECTIONS, isShown, milestoneFor, questionNo, scoreHousehold, surveyProgress, type Answers, type Section } from '@dyeskit/core';
+import { DIMENSIONS, ITEMS, MIN_FILLED_TO_FINISH, PROGRESS_MILESTONES, SECTIONS, isArchived, isAsked, isShown, milestoneFor, questionNo, scoreHousehold, surveyProgress, type Answers, type Section } from '@dyeskit/core';
 import { DIM_COLORS, FONT, PRAYER_FLAGS, RADIUS, SPACE, bandColor, useTheme } from '@/theme';
-import { useMeta } from '@/lib/auth';
+import { canChangeQuestions, useMeta } from '@/lib/auth';
 import { finishSurvey, getSurvey, updateSurvey, useOutbox } from '@/lib/outbox';
 import { bandLabel, districtName } from '@/lib/format';
 import { BandPill, Button, Card, IconButton, Loading, Row, Sheet, Text, success, toast } from '@/components/ui';
 import { QuestionInput } from '@/components/questions';
 import { Radar, Ring } from '@/components/charts';
+import { SectionQuestions } from '@/components/SectionQuestions';
 
 const SECTION_COLOR: Record<string, string> = {
   A: '#3B6CF0', B: DIM_COLORS.phy, C: DIM_COLORS.emo, D: DIM_COLORS.soc, E: DIM_COLORS.env, F: DIM_COLORS.fin, G: DIM_COLORS.int, H: DIM_COLORS.spi, I: '#14A3A8',
@@ -32,7 +33,7 @@ export default function SurveyScreen() {
   // take the answers from the phone once they are loaded (the screen can open before that)
   const ready = useRef(!!survey);
   useEffect(() => { if (survey && !ready.current) { ready.current = true; setAnswers(survey.answers); } }, [survey]);
-  const [step, setStep] = useState(0);            // 0..SECTIONS.length-1 = sections, SECTIONS.length = review
+  const [step, setStep] = useState(0);            // 0..sections.length-1 = the parts asked in this village, sections.length = review
   const [done, setDone] = useState<null | { code?: string; offline: boolean; error?: string }>(null);
   const [sending, setSending] = useState(false);
   const scroller = useRef<ScrollView>(null);
@@ -47,8 +48,21 @@ export default function SurveyScreen() {
 
   useEffect(() => { if (ready.current && village && !answers.A1) setAnswers(a => ({ ...a, A1: village.name })); }, [village, survey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const score = useMemo(() => scoreHousehold(answers), [answers]);
-  const fill = useMemo(() => surveyProgress(answers), [answers]);
+  // only the questions asked in this village (More → Questions) are shown and counted
+  const vid = survey?.villageId;
+  // the questions can change while the survey is open (the buttons in each part): recompute then too
+  const cfg = meta.questionConfig;
+  // (`void cfg` makes the question settings a visible input, for the React Compiler too)
+  const score = useMemo(() => { void cfg; return scoreHousehold(answers, vid); }, [answers, vid, cfg]);
+  const fill = useMemo(() => { void cfg; return surveyProgress(answers, vid); }, [answers, vid, cfg]);
+  // admins, and supervisors of this village, choose and add the questions right here
+  const manage = canChangeQuestions(meta, vid);
+  const [choosing, setChoosing] = useState(false);
+  // parts of the survey with nothing asked in this village are skipped (kept for those who manage
+  // the questions, so they can turn them back on); fresh objects so the screen sees changes
+  const sections = useMemo(() => { void cfg; return SECTIONS
+    .filter(s => manage ? s.items.some(it => !isArchived(it.id)) : s.items.some(it => isShown(it, answers, vid) || isAsked(it.id, vid)))
+    .map(s => ({ ...s, items: [...s.items] })); }, [answers, vid, cfg, manage]);
   const [askFinish, setAskFinish] = useState(false);
   // cheer each milestone as it is passed (not the ones already passed when the survey opens)
   const passed = useRef<number | null>(null);
@@ -65,8 +79,9 @@ export default function SurveyScreen() {
   }
   if (done) return <Celebration result={done} villageName={village.name} score={score.score} band={score.band} own={meta.rights.read === 'own'} />;
 
-  const isReview = step === SECTIONS.length;
-  const section: Section | null = isReview ? null : SECTIONS[step];
+  const progressOf = (id: string) => fill.sections.find(x => x.id === id);
+  const isReview = step >= sections.length;
+  const section: Section | null = isReview ? null : sections[step];
   const accent = section ? SECTION_COLOR[section.id] : '#14A3A8';
   const missing = REQUIRED.filter(i => answers[i.id] === undefined || answers[i.id] === '');
   const go = (n: number) => { setStep(n); scroller.current?.scrollTo({ y: 0, animated: false }); };
@@ -78,7 +93,7 @@ export default function SurveyScreen() {
     return next;
   });
 
-  const firstOpen = () => go(Math.max(0, fill.sections.findIndex(x => x.missing.length)));
+  const firstOpen = () => go(Math.max(0, sections.findIndex(s => progressOf(s.id)?.missing.length)));
   const finish = async (confirmed = false) => {
     if (missing.length) { toast(`Please answer: ${missing.map(m => m.q).join(', ')}`, 'error'); return; }
     if (fill.percent < MIN_FILLED_TO_FINISH) {
@@ -119,12 +134,12 @@ export default function SurveyScreen() {
             <Text v="caption" color="rgba(255,255,255,0.85)">{fill.left ? `${fill.left} question${fill.left === 1 ? '' : 's'} left` : 'all answered'}</Text>
           </Row>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 10 }}>
-            {[...SECTIONS, null].map((s, i) => (
+            {[...sections, null].map((s, i) => (
               <Pressable key={s?.id ?? 'review'} onPress={() => go(i)}
                 style={{ paddingHorizontal: 10, height: 28, borderRadius: 14, justifyContent: 'center',
                   backgroundColor: i === step ? '#fff' : i < step ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.15)' }}>
                 <Row gap={4}>
-                  {s && fill.sections[i].total && !fill.sections[i].missing.length ? <Feather name="check" size={12} color={i === step ? accent : '#fff'} /> : null}
+                  {s && progressOf(s.id)?.total && !progressOf(s.id)?.missing.length ? <Feather name="check" size={12} color={i === step ? accent : '#fff'} /> : null}
                   <Text v="caption" color={i === step ? accent : '#fff'} style={{ fontFamily: FONT.bold }}>{s ? s.short : 'Finish'}</Text>
                 </Row>
               </Pressable>
@@ -142,7 +157,17 @@ export default function SurveyScreen() {
                 <Feather name="info" size={16} color={accent} /><Text v="small" style={{ flex: 1 }}>{section.note}</Text>
               </Row>
             ) : null}
-            {section.items.filter(it => isShown(it, answers)).map((it, i) => {
+            {manage ? (
+              <Row gap={8} wrap style={{ marginBottom: SPACE.md }}>
+                <Button title="Choose questions" icon="toggle-right" small kind="secondary" onPress={() => setChoosing(true)} />
+                <Button title="Add a question here" icon="plus" small kind="ghost"
+                  onPress={() => router.push({ pathname: '/admin/questions', params: { add: section.id, village: String(village.id) } })} />
+              </Row>
+            ) : null}
+            {!section.items.some(it => isShown(it, answers, vid)) ? (
+              <Card style={{ marginBottom: SPACE.md }}><Text v="small" muted>Nothing in this part is asked in {village.name}. Use “Choose questions” to turn some on.</Text></Card>
+            ) : null}
+            {section.items.filter(it => isShown(it, answers, vid)).map((it, i) => {
               const answered = answers[it.id] !== undefined;
               return (
                 <Animated.View key={it.id} entering={FadeInDown.delay(i * 40).duration(300)}>
@@ -188,10 +213,11 @@ export default function SurveyScreen() {
                 <Text v="h3">Questions not answered yet ({fill.left})</Text>
                 <Text v="small" muted style={{ marginTop: 2 }}>Tap one to answer it. “Don’t know” is an answer too.</Text>
                 {fill.sections.filter(x => x.missing.length).map(x => {
-                  const i = SECTIONS.findIndex(sec => sec.id === x.id);
+                  const i = sections.findIndex(sec => sec.id === x.id);
+                  if (i < 0) return null;
                   return (
                     <Pressable key={x.id} onPress={() => go(i)} style={{ marginTop: 10 }}>
-                      <Text v="small" style={{ fontFamily: FONT.bold }} color={SECTION_COLOR[x.id]}>{SECTIONS[i].title} · {x.missing.length} left →</Text>
+                      <Text v="small" style={{ fontFamily: FONT.bold }} color={SECTION_COLOR[x.id]}>{sections[i].title} · {x.missing.length} left →</Text>
                       <Text v="caption" muted numberOfLines={2}>{x.missing.slice(0, 3).map(id => ITEMS[id]?.q).join(' · ')}{x.missing.length > 3 ? ' …' : ''}</Text>
                     </Pressable>
                   );
@@ -202,7 +228,7 @@ export default function SurveyScreen() {
               <Card style={{ marginTop: SPACE.md, borderLeftWidth: 4, borderLeftColor: c.danger }}>
                 <Text v="h3">Still needed</Text>
                 {missing.map(m => (
-                  <Pressable key={m.id} onPress={() => go(SECTIONS.findIndex(s => s.items.includes(m)))}>
+                  <Pressable key={m.id} onPress={() => go(Math.max(0, sections.findIndex(s => s.items.some(it => it.id === m.id))))}>
                     <Text v="small" color={c.brand} style={{ marginTop: 6 }}>{m.id} · {m.q} →</Text>
                   </Pressable>
                 ))}
@@ -223,11 +249,12 @@ export default function SurveyScreen() {
           {isReview
             ? <Button title={fill.percent < MIN_FILLED_TO_FINISH ? `Fill ${MIN_FILLED_TO_FINISH}% to finish` : 'Finish & upload'} icon="upload-cloud" loading={sending} onPress={() => finish()} style={{ flex: 2 }}
                 gradient={fill.percent < MIN_FILLED_TO_FINISH ? ['#8A94AD', '#6B7590'] : ['#22B07D', '#14A3A8']} />
-            : <Button title={step === SECTIONS.length - 1 ? 'Review' : `Next: ${SECTIONS[step + 1].short}`} icon="chevron-right" onPress={() => go(step + 1)} style={{ flex: 2 }}
-                gradient={[accent, SECTION_COLOR[SECTIONS[Math.min(step + 1, SECTIONS.length - 1)].id]]} />}
+            : <Button title={step === sections.length - 1 ? 'Review' : `Next: ${sections[step + 1].short}`} icon="chevron-right" onPress={() => go(step + 1)} style={{ flex: 2 }}
+                gradient={[accent, SECTION_COLOR[sections[Math.min(step + 1, sections.length - 1)].id]]} />}
         </Row>
       </View>
 
+      {choosing && section ? <SectionQuestions section={section} village={village} onClose={() => setChoosing(false)} /> : null}
       <Sheet visible={askFinish} onClose={() => setAskFinish(false)} title={`${fill.left} question${fill.left === 1 ? '' : 's'} still open`}
         footer={<View style={{ gap: 10 }}>
           <Button title="Answer the rest" icon="edit-3" onPress={() => { setAskFinish(false); firstOpen(); }} />

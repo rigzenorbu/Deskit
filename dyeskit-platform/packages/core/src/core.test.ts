@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DISTRICTS, OFFICIAL_VILLAGES, SECTIONS, ITEMS, SCORED_ITEMS, DIM_ITEMS, DIMENSIONS, BANDS,
   scoreHousehold, scoreGroup, scoreQuestion, bmiPoints, bandFor, householdCode, HOUSEHOLD_CODE_PATTERN,
-  SIGNALS, computeDashboard, surveyProgress, milestoneFor, isShown,
+  SIGNALS, computeDashboard, surveyProgress, milestoneFor, isShown, applyQuestionConfig, isAsked, questionNo,
 } from './index';
 
 /* ------------------------------------------------------------ districts */
@@ -308,3 +308,45 @@ test('question numbers on screen run in order with no gaps; stored ids never cha
   assert.equal(questionNo('B12'), 'B11');
 });
 import * as ITEMS_NO from './index';
+
+/* ------------------------------------------------ questions added in the app */
+test('added questions join the questionnaire, scoring and numbering; villages can turn questions off', () => {
+  const builtIn = DIM_ITEMS.spi.length;
+  applyQuestionConfig({
+    custom: [
+      { id: 'X1', section: 'H', q: 'Does the family visit the monastery for Losar?', type: 'single', dim: 'spi',
+        options: [{ v: 'yes', label: 'Yes', points: 100 }, { v: 'no', label: 'No', points: 0 }] },
+      { id: 'X2', section: 'H', q: 'Removed one', type: 'text', archived: true },
+    ],
+    off: { 7: ['H3', 'H4', 'X1', 'A5'] },
+  });
+  try {
+    assert.equal(ITEMS.X1.section, 'H');
+    assert.ok(SECTIONS.find(s => s.id === 'H')!.items.some(i => i.id === 'X1'));
+    assert.equal(DIM_ITEMS.spi.length, builtIn + 1);
+    assert.ok(SCORED_ITEMS.some(i => i.id === 'X1'));
+    assert.equal(questionNo('X1'), `H${builtIn + 1}`);          // numbered after the built-in ones
+    assert.equal(questionNo('X2'), 'X2');                        // archived: not numbered, never asked
+    assert.equal(isAsked('X2'), false);
+
+    // village 7 does not ask H3, H4 or X1; A5 is always asked
+    assert.equal(isAsked('H3', 7), false);
+    assert.equal(isAsked('H3', 8), true);
+    assert.equal(isAsked('A5', 7), true);
+    assert.equal(isShown(ITEMS.H3, {}, 7), false);
+    assert.equal(isShown(ITEMS.H3, { H3: '4' }, 7), true);      // answered before it was turned off
+
+    const a = { H8: '5', H5: 'in_village', H6: 'regular', H7: '3', X1: 'yes' };
+    const elsewhere = scoreHousehold(a, 8).dims.spi;
+    assert.equal(elsewhere.total, builtIn + 1);
+    assert.equal(elsewhere.answered, 5);
+    const here = scoreHousehold(a, 7).dims.spi;
+    assert.equal(here.total, builtIn - 2 + 1);                  // H3 and H4 not asked; X1 off but answered → counted
+    assert.equal(here.answered, 5);
+    assert.ok(surveyProgress({}, 7).total < surveyProgress({}, 8).total);
+  } finally {
+    applyQuestionConfig(null);
+  }
+  assert.equal(DIM_ITEMS.spi.length, builtIn);
+  assert.equal(ITEMS.X1, undefined);
+});

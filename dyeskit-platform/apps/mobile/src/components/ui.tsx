@@ -177,10 +177,11 @@ export function Input({ label, icon, error, style, ...props }: TextInputProps & 
   return (
     <View style={style as StyleProp<ViewStyle>}>
       {label ? <Text v="label" muted style={{ marginBottom: 6 }}>{label}</Text> : null}
-      <Row style={{ backgroundColor: c.surface, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: error ? c.danger : focus ? c.brand : c.line, paddingHorizontal: 14, height: 52 }}>
+      <Row style={{ backgroundColor: c.surface, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: error ? c.danger : focus ? c.brand : c.line, paddingHorizontal: 14, height: 52, overflow: 'hidden' }}>
         {icon ? <Feather name={icon} size={18} color={focus ? c.brand : c.ink3} /> : null}
+        {/* minWidth 0: on the web a text box otherwise keeps its natural width and spills out of a narrow field */}
         <TextInput placeholderTextColor={c.ink3} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
-          style={{ flex: 1, fontFamily: FONT.medium, fontSize: 15, color: c.ink, height: '100%', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } as object : {}) }} {...props} />
+          style={{ flex: 1, minWidth: 0, fontFamily: FONT.medium, fontSize: 15, color: c.ink, height: '100%', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } as object : {}) }} {...props} />
       </Row>
       {error ? <Text v="small" color={c.danger} style={{ marginTop: 4 }}>{error}</Text> : null}
     </View>

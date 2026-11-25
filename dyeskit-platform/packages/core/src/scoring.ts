@@ -6,6 +6,8 @@
  *      "Don't know" / "Prefer not to answer" gives 50. A skipped question is left out.
  *   2. Dimension score = the average of its answered questions.
  *      A dimension counts only if at least half of its questions are answered (and at least 2).
+ *      Questions not asked in the household's village (turned off in More → Questions) are
+ *      not counted in "its questions" — unless they were answered anyway.
  *   3. Household score = the average of its counted dimensions (each dimension weighs the same).
  *      A household gets a score only if at least 5 of the 7 dimensions count.
  *   4. The household score falls into one of 7 bands (see BANDS).
@@ -17,7 +19,7 @@
  */
 
 import {
-  BANDS, BMI_MIN_AGE, BMI_OTHER_POINTS, BMI_TABLE, DIMENSIONS, DIM_ITEMS, ITEMS,
+  BANDS, BMI_MIN_AGE, BMI_OTHER_POINTS, BMI_TABLE, DIMENSIONS, DIM_ITEMS, ITEMS, isAsked,
   type Band, type DimensionId, type Item,
 } from './questionnaire';
 import { measuresOf } from './family';
@@ -130,16 +132,21 @@ export function bandFor(score: number | null): Band | null {
 
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
 
-/** Score one household from its raw answers. */
-export function scoreHousehold(answers: Answers): HouseholdScore {
+/**
+ * Score one household from its raw answers. villageId: the household's village, so questions
+ * not asked there are left out of the count (see step 2 above).
+ */
+export function scoreHousehold(answers: Answers, villageId?: number | null): HouseholdScore {
   const dims = {} as Record<DimensionId, DimensionScore>;
   const questions: Record<string, QuestionScore> = {};
 
   for (const d of DIMENSIONS) {
-    const items = DIM_ITEMS[d.id];
+    const items: Item[] = [];
     const pts: number[] = [];
-    for (const item of items) {
+    for (const item of DIM_ITEMS[d.id]) {
       const r = scoreQuestion(item, answers);
+      if (!r && !isAsked(item.id, villageId)) continue;
+      items.push(item);
       const label = item.indicator ?? item.q;
       if (!r) { questions[item.id] = { dim: d.id, label, points: null, status: 'missing' }; continue; }
       pts.push(r.points!);

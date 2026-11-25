@@ -36,6 +36,7 @@ export default function More() {
       { title: 'Users & approvals', sub: 'Approve registrations, roles, assigned villages', icon: 'users', color: '#F27A36', to: '/admin/users', badge: pendingCount, show: R.manageUsers },
       { title: 'Survey rounds', sub: 'Start the next year’s round; compare rounds', icon: 'refresh-cw', color: '#22B07D', to: '/admin/rounds', show: R.manageUsers || R.review },
       { title: 'Villages & households', sub: 'Household counts used for the reliability check', icon: 'map', color: '#3B6CF0', to: '/admin/villages', show: R.manageVillages },
+      { title: 'Questions', sub: 'Add questions; choose which ones each village asks', icon: 'edit-3', color: '#8A63F0', to: '/admin/questions', show: R.manageVillages },
       { title: 'Audit log', sub: 'Every sign-in, edit, approval and export', icon: 'list', color: '#E064AA', to: '/admin/audit', show: R.audit },
       { title: 'Recycle bin', sub: 'Deleted surveys, restorable', icon: 'trash-2', color: '#EF5D60', to: '/admin/bin', show: R.delete },
     ] },

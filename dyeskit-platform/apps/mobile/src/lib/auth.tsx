@@ -3,7 +3,7 @@
  * Both are cached on the device, so the app opens and surveys can be collected offline.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { BANDS, DIMENSIONS, District, Rights, ROLES, Section } from '@dyeskit/core';
+import { applyQuestionConfig, type BANDS, type DIMENSIONS, type District, type QuestionConfig, type Rights, type ROLES, type Section } from '@dyeskit/core';
 import { api, onSessionExpired, setToken } from './api';
 import { getJson, setJson, kv } from './storage';
 import { secure } from './secure';
@@ -19,6 +19,8 @@ export interface Meta {
   user: User; rights: Rights; assigned: number[];
   districts: District[]; villages: VillageMeta[]; collectors: { id: number; name: string }[]; roles: typeof ROLES;
   questionnaire: { version: string; sections: Section[]; consent: string };
+  /** questions added in the app, and which questions each village asks */
+  questionConfig?: QuestionConfig;
   dimensions: typeof DIMENSIONS; bands: typeof BANDS; scoringVersion: string;
   rounds: { id: number; name: string; started_at: string; closed_at: string | null; surveys: number }[];
   currentRoundId: number;
@@ -56,6 +58,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const m = await api<Meta>('/api/meta');
+      // put the added questions and village settings into use before any screen reads them
+      applyQuestionConfig(m.questionConfig);
       setMeta(m);
       setOffline(false);
       await setJson(META, m);
@@ -73,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!token) { setStatus('signedOut'); return; }
       setToken(token);
       const cached = await getJson<Meta | null>(META, null);
-      if (cached) { setMeta(cached); setStatus('signedIn'); }
+      if (cached) { applyQuestionConfig(cached.questionConfig); setMeta(cached); setStatus('signedIn'); }
       try {
         await refresh();
         setStatus('signedIn');
@@ -116,3 +120,16 @@ export function useMeta() {
   if (!meta) throw new Error('useMeta before sign-in');
   return meta;
 }
+
+/**
+ * Villages whose questions this person may turn on or off and add to: admins every village (null),
+ * supervisors only the villages assigned to them, everyone else none.
+ */
+export function questionVillages(meta: Meta): number[] | null {
+  if (!meta.rights.manageVillages) return [];
+  return meta.user.role === 'admin' ? null : meta.assigned;
+}
+export const canChangeQuestions = (meta: Meta, villageId?: number | null) => {
+  const scope = questionVillages(meta);
+  return !scope ? true : villageId ? scope.includes(villageId) : scope.length > 0;
+};

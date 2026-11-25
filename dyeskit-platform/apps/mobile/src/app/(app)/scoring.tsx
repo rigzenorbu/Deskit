@@ -12,7 +12,7 @@ import { TopBar } from '@/components/TopBar';
 
 const STEPS = [
   { icon: 'check-square', title: 'Each answer has fixed points', text: `Every scored question gives a set number of points from 0 to 100 for the answer chosen — no formulas. "Don't know" or "Prefer not to answer" gives ${NEUTRAL_POINTS}. A skipped question is simply left out.` },
-  { icon: 'layers', title: 'Dimension score = average of its questions', text: `Add the points of the answered questions in a dimension and divide by how many were answered. A dimension counts only if at least half of its questions (and at least ${DIMENSION_MIN_QUESTIONS}) are answered.` },
+  { icon: 'layers', title: 'Dimension score = average of its questions', text: `Add the points of the answered questions in a dimension and divide by how many were answered. A dimension counts only if at least half of its questions (and at least ${DIMENSION_MIN_QUESTIONS}) are answered. Questions a village does not ask are left out of “its questions”.` },
   { icon: 'user', title: 'Household score = average of the 7 dimensions', text: `Each dimension weighs the same. A household gets a score once at least ${HOUSEHOLD_MIN_DIMENSIONS} of the 7 dimensions count.` },
   { icon: 'bar-chart', title: 'The score falls into one of 7 bands', text: 'From "Foundational Support Needed" (below 15) to "Thriving" (85 and above). See the bands below.' },
   { icon: 'map-pin', title: 'Village, district or any group = average of its households', text: `A village result is called reliable once at least ${Math.round(VILLAGE_MIN_SHARE * 100)}% of its households (and at least ${VILLAGE_MIN_HOUSEHOLDS}) are surveyed. A dimension average below ${FLAG_BELOW} is flagged; below ${CRITICAL_BELOW} it is critical.` },

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {
-  OFFICIAL_VILLAGES, VILLAGE_LOCATIONS, QUESTIONNAIRE_VERSION, findDuplicates, surveyIssues, type SurveyIssue, SCORING_VERSION, householdCode, scoreHousehold, ageGroupOf,
+  OFFICIAL_VILLAGES, VILLAGE_LOCATIONS, QUESTIONNAIRE_VERSION, applyQuestionConfig, type CustomQuestion, type QuestionConfig, findDuplicates, surveyIssues, type SurveyIssue, SCORING_VERSION, householdCode, scoreHousehold, ageGroupOf,
   type Answers, type HouseholdScore, type SurveyRow, type VillageInfo,
 } from '@dyeskit/core';
 import { audit, type Db, type Queryable } from './db';
@@ -13,6 +13,11 @@ import { audit, type Db, type Queryable } from './db';
  * are added; official villages that left the list are archived when they have no surveys.
  * Villages added by hand (official = false) are never touched.
  */
+/** A new village does not ask the questions that were added for chosen villages only. */
+export async function offForNewVillage(db: Queryable, villageId: number) {
+  await db.query(`INSERT INTO question_off (village_id, item_id) SELECT $1, id FROM custom_questions WHERE only_chosen ON CONFLICT DO NOTHING`, [villageId]);
+}
+
 export async function syncVillages(db: Db) {
   const existing = (await db.query<{ id: number; district: string; code: string; name: string; block: string | null; official: boolean }>(
     'SELECT id, district, code, name, block, official FROM villages')).rows;
@@ -26,8 +31,9 @@ export async function syncVillages(db: Db) {
       await db.query(`UPDATE villages SET district=$1, code=$2, name=$3, gazette_name=$4, subdivision=$5, block=$6, official=true, archived_at=NULL
         WHERE id=$7`, [v.district, v.code, v.name, v.gazetteName, v.subdivision, v.block, row.id]);
     } else {
-      await db.query(`INSERT INTO villages (district, code, name, gazette_name, subdivision, block) VALUES ($1,$2,$3,$4,$5,$6)`,
+      const r = await db.query<{ id: number }>(`INSERT INTO villages (district, code, name, gazette_name, subdivision, block) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
         [v.district, v.code, v.name, v.gazetteName, v.subdivision, v.block]);
+      await offForNewVillage(db, r.rows[0].id);
       added++;
     }
   }
@@ -104,8 +110,45 @@ export async function saveAnswers(q: Queryable, submissionId: string, answers: A
   }
 }
 
+/* -------------------------------------------------------- questions */
+/** Read the added questions and the per-village settings, and put them into use. */
+export async function loadQuestionConfig(db: Queryable): Promise<QuestionConfig> {
+  const custom = (await db.query<{ def: CustomQuestion }>('SELECT def FROM custom_questions ORDER BY n')).rows.map(r => r.def);
+  const off: Record<string, string[]> = {};
+  for (const r of (await db.query<{ village_id: number; item_id: string }>('SELECT village_id, item_id FROM question_off ORDER BY village_id, item_id')).rows) {
+    (off[r.village_id] ??= []).push(r.item_id);
+  }
+  const cfg = { custom, off };
+  applyQuestionConfig(cfg);
+  return cfg;
+}
+
+/**
+ * Rescore every survey in these villages (or all, with null) — after questions change. Done in
+ * batches (one read, one write per 500 surveys), so thousands of surveys take seconds, not minutes.
+ */
+export async function rescoreVillages(db: Queryable, villageIds: number[] | null) {
+  const { rows } = await db.query<{ id: string; village_id: number; answers: Answers }>(
+    `SELECT su.id, su.village_id,
+            COALESCE((SELECT jsonb_object_agg(a.item_id, a.value) FROM answers a WHERE a.submission_id = su.id), '{}'::jsonb) AS answers
+     FROM submissions su ${villageIds ? 'WHERE su.village_id = ANY($1)' : ''}`, villageIds ? [villageIds] : []);
+  for (let i = 0; i < rows.length; i += 500) {
+    const batch = rows.slice(i, i + 500).map(r => {
+      const s = scoreHousehold(r.answers, r.village_id);
+      return { submission_id: r.id, score: s.score, band: s.band, valid: s.valid, version: s.version, detail: s };
+    });
+    await db.query(`INSERT INTO scores (submission_id, score, band, valid, version, detail)
+      SELECT submission_id, score, band, valid, version, detail
+      FROM jsonb_to_recordset($1::jsonb) AS x(submission_id uuid, score double precision, band integer, valid boolean, version text, detail jsonb)
+      ON CONFLICT (submission_id) DO UPDATE SET score=EXCLUDED.score, band=EXCLUDED.band, valid=EXCLUDED.valid, version=EXCLUDED.version, detail=EXCLUDED.detail`,
+      [JSON.stringify(batch)]);
+  }
+  return rows.length;
+}
+
 export async function rescore(q: Queryable, submissionId: string) {
-  const s = scoreHousehold(await getAnswers(q, submissionId));
+  const v = await q.query<{ village_id: number }>('SELECT village_id FROM submissions WHERE id=$1', [submissionId]);
+  const s = scoreHousehold(await getAnswers(q, submissionId), v.rows[0]?.village_id);
   await q.query(`INSERT INTO scores (submission_id, score, band, valid, version, detail) VALUES ($1,$2,$3,$4,$5,$6)
     ON CONFLICT (submission_id) DO UPDATE SET score=EXCLUDED.score, band=EXCLUDED.band, valid=EXCLUDED.valid, version=EXCLUDED.version, detail=EXCLUDED.detail`,
     [submissionId, s.score, s.band, s.valid, s.version, JSON.stringify(s)]);

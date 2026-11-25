@@ -72,7 +72,7 @@ export default function Users() {
                   </View>
                   <Badge label={u.status === 'active' ? roleName(u.role) : 'Disabled'} color={u.status === 'active' ? c.brand : c.danger} />
                 </Row>
-                {u.role === 'collector' ? (
+                {u.role === 'collector' || u.role === 'supervisor' ? (
                   <Text v="caption" muted style={{ marginTop: 8 }} numberOfLines={2}>
                     {u.villages.length ? `Villages: ${u.villages.map(v => v.name).join(', ')}` : 'No villages assigned yet'}
                   </Text>
@@ -100,7 +100,7 @@ export default function Users() {
               ))}
             </View>
             <Row wrap gap={8} style={{ marginTop: SPACE.lg }}>
-              {edit.role === 'collector' ? <Button title="Assign villages" small icon="map-pin" kind="secondary" onPress={() => { setAssign(edit); setEdit(null); }} /> : null}
+              {edit.role === 'collector' || edit.role === 'supervisor' ? <Button title="Assign villages" small icon="map-pin" kind="secondary" onPress={() => { setAssign(edit); setEdit(null); }} /> : null}
               {edit.id !== meta.user.id ? (
                 edit.status === 'active'
                   ? <Button title="Disable" small kind="ghost" icon="slash" onPress={() => { patch.mutate({ id: edit.id, body: { status: 'disabled' } }); setEdit(null); }} />
@@ -164,7 +164,9 @@ function AssignVillages({ user, onClose, onSave }: { user: U | null; onClose: ()
   return (
     <Sheet visible={!!user} onClose={onClose} title={`Villages for ${user?.name ?? ''}`}
       footer={<Button title={`Save ${chosen.size} village${chosen.size === 1 ? '' : 's'}`} onPress={() => onSave([...chosen])} />}>
-      <Text v="small" muted style={{ marginBottom: 10 }}>A field researcher can only collect and see surveys in the villages chosen here.</Text>
+      <Text v="small" muted style={{ marginBottom: 10 }}>{user?.role === 'supervisor'
+        ? 'A supervisor chooses and adds the survey questions only for the villages chosen here. They still see and review every village.'
+        : 'A field researcher can only collect and see surveys in the villages chosen here.'}</Text>
       <SearchBar value={q} onChange={setQ} placeholder="Village, code or block" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ gap: 8 }}>
         <Chip label="All" active={!district} onPress={() => setDistrict('')} />
