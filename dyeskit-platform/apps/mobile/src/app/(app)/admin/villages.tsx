@@ -50,7 +50,7 @@ export default function AdminVillages() {
         right={<IconButton icon="plus" onPress={() => setAdding(true)} bg={c.brandSoft} color={c.brand} />} />
       <Screen>
         <Card tone={c.brandSoft}>
-          <Text v="small">The number of households in a village decides when its result is reliable (30% surveyed, at least 10). Official villages come from the 27 April 2026 notification and cannot be renamed here.</Text>
+          <Text v="small">The number of households in a village decides when its result is reliable (30% surveyed, at least 10). Official villages come from the Ladakh Gazette (April and October 2026) and cannot be renamed here.</Text>
         </Card>
         <View style={{ marginTop: SPACE.md }}><SearchBar value={q} onChange={setQ} placeholder="Village, code or block" /></View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: SPACE.md }} contentContainerStyle={{ gap: 8 }}>
