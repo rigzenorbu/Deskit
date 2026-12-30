@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
+    "prepare-demo": "tsx src/prepare-demo.ts",
     "test": "tsx --test --test-force-exit src/*.test.ts",
     "typecheck": "tsc --noEmit",
     "reset": "rm -rf data && tsx src/index.ts"

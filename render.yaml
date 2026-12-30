@@ -11,16 +11,17 @@
 
 services:
   # The main demo address (dyeskit.onrender.com): the current app, dyeskit-platform.
-  # No DATABASE_URL, so it uses its own built-in database, created again with demo data on
-  # every restart. Text messages are off, so visitors cannot spend the SMS balance.
+  # No DATABASE_URL, so it uses its own built-in database, reset to the demo data on
+  # every restart (the build step prepares it; making it at startup needs over 512 MB). The node
+  # options keep the running server within the free plan's 512 MB. Text messages are off, so visitors cannot spend the SMS balance.
   # (The first version of the app is still in dyeskit-app, but is no longer deployed.)
   - type: web
     name: dyeskit
     runtime: node
     plan: free
     rootDir: dyeskit-platform
-    buildCommand: npm ci && npm run build:web
-    startCommand: npm start
+    buildCommand: npm ci && npm run build:web && npm run prepare-demo
+    startCommand: exec node --max-old-space-size=160 --max-semi-space-size=4 --no-wasm-tier-up --no-wasm-dynamic-tiering --import tsx apps/server/src/index.ts
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION

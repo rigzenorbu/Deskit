@@ -10,6 +10,7 @@
     "dev:app": "npm run start -w @dyeskit/mobile",
     "build:web": "npm run build:web -w @dyeskit/mobile",
     "start": "npm run start -w @dyeskit/server",
+    "prepare-demo": "npm run prepare-demo -w @dyeskit/server",
     "test": "npm run test -w @dyeskit/core && npm run test -w @dyeskit/server",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "docs:scoring": "npm run docs -w @dyeskit/core"
