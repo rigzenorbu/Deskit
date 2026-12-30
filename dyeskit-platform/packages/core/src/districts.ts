@@ -3,11 +3,13 @@
  *
  * Source: Ladakh Gazette (Extraordinary), Revenue Department notification S.O. 180,
  * 27 April 2026, which created Sham, Nubra, Changthang, Zanskar and Drass alongside
- * Leh and Kargil and redefined which revenue villages belong to each district.
+ * Leh and Kargil and redefined which revenue villages belong to each district; and S.O. 284,
+ * 16 October 2026 (Gazette No. 1842), which created Sankoo out of Kargil.
  *
- * The notification moves villages between districts only. Sub-divisions, tehsils/blocks
- * and patwar halqas continue as before until notified separately, so every village keeps
- * its existing block and sub-division here.
+ * S.O. 180 moves villages between districts only: sub-divisions, tehsils/blocks and patwar
+ * halqas continue as before until notified separately, so those villages keep their existing
+ * block and sub-division here. S.O. 284 also names Sankoo's tehsils (Sankoo, GM Pore, TSG,
+ * Taisuru), so its villages carry those as their block.
  *
  * Each row: [sub-division, block, name, village code, gazette spelling].
  *   • name          the spelling used in the district village lists
@@ -15,11 +17,12 @@
  *                   household codes such as L_CHL_001 (Leh district, Choglamsar, household 1)
  *   • gazette       the notification's spelling, only where it differs; search finds both
  *
- * Counts per district match the notification exactly: Leh 44, Sham 27, Nubra 30,
- * Changthang 24, Kargil 80 (+ Sankoo), Zanskar 26, Drass 19 — 250 revenue villages.
+ * Counts per district match the notifications exactly: Leh 44, Sham 27, Nubra 30,
+ * Changthang 24, Kargil 45, Sankoo 35 (+ Sankoo village itself, which neither notification
+ * lists), Zanskar 26, Drass 19 — 250 revenue villages.
  */
 
-export type DistrictId = 'leh' | 'sham' | 'nubra' | 'changthang' | 'kargil' | 'zanskar' | 'drass';
+export type DistrictId = 'leh' | 'sham' | 'nubra' | 'changthang' | 'kargil' | 'sankoo' | 'zanskar' | 'drass';
 
 export interface District {
   id: DistrictId;
@@ -27,7 +30,7 @@ export interface District {
   /** single letter that starts every household code in the district */
   letter: string;
   headquarters: string;
-  /** revenue villages in the notification (Kargil's Sankoo is listed in addition) */
+  /** revenue villages in the notification (Sankoo village is listed in addition) */
   gazetteVillages: number;
 }
 
@@ -36,7 +39,8 @@ export const DISTRICTS: District[] = [
   { id: 'sham', name: 'Sham', letter: 'S', headquarters: 'Khaltse', gazetteVillages: 27 },
   { id: 'nubra', name: 'Nubra', letter: 'N', headquarters: 'Diskit', gazetteVillages: 30 },
   { id: 'changthang', name: 'Changthang', letter: 'C', headquarters: 'Nyoma', gazetteVillages: 24 },
-  { id: 'kargil', name: 'Kargil', letter: 'K', headquarters: 'Kargil', gazetteVillages: 80 },
+  { id: 'kargil', name: 'Kargil', letter: 'K', headquarters: 'Kargil', gazetteVillages: 45 },
+  { id: 'sankoo', name: 'Sankoo', letter: 'U', headquarters: 'Sankoo', gazetteVillages: 35 },   // U for Suru: S is Sham
   { id: 'zanskar', name: 'Zanskar', letter: 'Z', headquarters: 'Padum', gazetteVillages: 26 },
   { id: 'drass', name: 'Drass', letter: 'D', headquarters: 'Drass-Ranbirpura', gazetteVillages: 19 },
 ];
@@ -51,7 +55,7 @@ export interface OfficialVillage {
   name: string;
   code: string;
   gazetteName: string | null;
-  /** true when the village is not on the notification's list (Sankoo) */
+  /** true when the village is not on the notifications' lists (Sankoo) */
   extra?: boolean;
 }
 
@@ -237,42 +241,44 @@ const ROWS: Record<DistrictId, Row[]> = {
     ['Shakar-Chiktan', 'Shakar-Chiktan', 'Shakar', 'SHK'],
     ['Shakar-Chiktan', 'Shakar-Chiktan', 'Lamsoo Sandoo', 'LAS'],
     ['Shakar-Chiktan', 'Shakar-Chiktan', 'Youkma-Kharboo', 'YOK', 'Youkma Kharboo'],
-    ['Sankoo', 'Sankoo', 'Trespone', 'TRS'],
-    ['Sankoo', 'Sankoo', 'Kanoor', 'KNR'],
-    ['Sankoo', 'Sankoo', 'Saliskote', 'SLS'],
-    ['Sankoo', 'Sankoo', 'G.M.Pore', 'GMP', 'Gound Mangal Pore'],
-    ['Sankoo', 'Sankoo', 'Tambis', 'TMB'],
-    ['Sankoo', 'Sankoo', 'Faroona', 'FRN'],
-    ['Sankoo', 'Sankoo', 'Lankarchey', 'LNK'],
-    ['Sankoo', 'Sankoo', 'Stakpa', 'STP'],
-    ['Sankoo', 'Sankoo', 'Umba', 'UMB'],
-    ['Sankoo', 'Sankoo', 'Thangdumbur', 'THN'],
-    ['Sankoo', 'Sankoo', 'Nagmakusar', 'NGM'],
-    ['Sankoo', 'Sankoo', 'Sangrah', 'SNG'],
-    ['Sankoo', 'Sankoo', 'Karpokhar', 'KRP'],
-    ['Sankoo', 'Sankoo', 'Barsoo', 'BRS'],
-    ['Sankoo', 'Sankoo', 'Khandi', 'KHN'],
-    ['Sankoo', 'Sankoo', 'Bartoo', 'BRT'],
-    ['Sankoo', 'Sankoo', 'Shargandi', 'SHG'],
-    ['Sankoo', 'Sankoo', 'Itcho', 'ITC'],
-    ['Sankoo', 'Sankoo', 'Thasgam Thuina', 'THT'],
-    ['Sankoo', 'Sankoo', 'Karchey Khar', 'KAK'],
-    ['Sankoo', 'Taisuru', 'Gialing', 'GLN', 'Gailing'],
-    ['Sankoo', 'Taisuru', 'Purtikchey', 'PRT'],
-    ['Sankoo', 'Taisuru', 'Youljok', 'YLJ', 'Youljuk'],
-    ['Sankoo', 'Taisuru', 'Kargee', 'KAR'],
-    ['Sankoo', 'Taisuru', 'Panikhar', 'PNK'],
-    ['Sankoo', 'Taisuru', 'Printee', 'PRN'],
-    ['Sankoo', 'Taisuru', 'Choskore', 'CHR'],
-    ['Sankoo', 'Taisuru', 'Taisuru', 'TSR'],
-    ['Sankoo', 'Taisuru', 'Khawos', 'KHW'],
-    ['Sankoo', 'Taisuru', 'Namsuru', 'NMS'],
-    ['Sankoo', 'Taisuru', 'Thulus Pursa', 'THP'],
-    ['Sankoo', 'Taisuru', 'Khochik', 'KHH'],
-    ['Sankoo', 'Taisuru', 'Parkachik', 'PRK'],
-    ['Sankoo', 'Taisuru', 'Tangole', 'TNL'],
-    ['Sankoo', 'Taisuru', 'Achambore', 'ACH'],
+  ],
+  sankoo: [
     ['Sankoo', 'Sankoo', 'Sankoo', 'SNK'],
+    ['Sankoo', 'Sankoo', 'Barsoo', 'BRS'],
+    ['Sankoo', 'Sankoo', 'Bartoo', 'BRT'],
+    ['Sankoo', 'Sankoo', 'Shargandi', 'SHG', 'Shargandik'],
+    ['Sankoo', 'Sankoo', 'Itcho', 'ITC', 'Ichoo'],
+    ['Sankoo', 'Sankoo', 'Karchey Khar', 'KAK'],
+    ['Sankoo', 'Sankoo', 'Khandi', 'KHN'],
+    ['Sankoo', 'Sankoo', 'Faroona', 'FRN'],
+    ['Sankoo', 'Sankoo', 'Lankarchey', 'LNK', 'Lankerchey'],
+    ['Sankoo', 'Sankoo', 'Nagmakusar', 'NGM', 'Nagma Kusar'],
+    ['Sankoo', 'Sankoo', 'Sangrah', 'SNG'],
+    ['Sankoo', 'Sankoo', 'Stakpa', 'STP'],
+    ['Sankoo', 'Sankoo', 'Thangdumbur', 'THN', 'Thang Dambur'],
+    ['Sankoo', 'Sankoo', 'Thasgam Thuina', 'THT'],
+    ['Sankoo', 'Sankoo', 'Umba', 'UMB'],
+    ['Sankoo', 'GM Pore', 'G.M.Pore', 'GMP', 'GM Pore'],
+    ['Sankoo', 'GM Pore', 'Tambis', 'TMB'],
+    ['Sankoo', 'TSG', 'Kanoor', 'KNR'],
+    ['Sankoo', 'TSG', 'Saliskote', 'SLS'],
+    ['Sankoo', 'TSG', 'Trespone', 'TRS'],
+    ['Sankoo', 'Taisuru', 'Khawos', 'KHW'],
+    ['Sankoo', 'Taisuru', 'Khochik', 'KHH', 'Kochik'],
+    ['Sankoo', 'Taisuru', 'Achambore', 'ACH', 'Achambur'],
+    ['Sankoo', 'Taisuru', 'Thulus Pursa', 'THP'],
+    ['Sankoo', 'Taisuru', 'Namsuru', 'NMS'],
+    ['Sankoo', 'Taisuru', 'Panikhar', 'PNK'],
+    ['Sankoo', 'Taisuru', 'Printee', 'PRN', 'Prantee'],
+    ['Sankoo', 'Taisuru', 'Choskore', 'CHR'],
+    ['Sankoo', 'Taisuru', 'Parkachik', 'PRK'],
+    ['Sankoo', 'Taisuru', 'Purtikchey', 'PRT', 'Purtickchey'],
+    ['Sankoo', 'Taisuru', 'Karpokhar', 'KRP'],
+    ['Sankoo', 'Taisuru', 'Gialing', 'GLN'],
+    ['Sankoo', 'Taisuru', 'Taisuru', 'TSR'],
+    ['Sankoo', 'Taisuru', 'Kargee', 'KAR'],
+    ['Sankoo', 'Taisuru', 'Tangole', 'TNL'],
+    ['Sankoo', 'Taisuru', 'Youljok', 'YLJ', 'Youljuk'],
   ],
   zanskar: [
     ['Zanskar', 'Zanskar', 'Padum', 'PDM'],
@@ -325,8 +331,11 @@ const ROWS: Record<DistrictId, Row[]> = {
   ],
 };
 
-/** Villages kept although they are not on the notification's list. */
-const EXTRA = new Set(['kargil/Sankoo']);
+/** Villages kept although they are not on the notifications' lists. */
+const EXTRA = new Set(['sankoo/Sankoo']);
+
+/** Districts created out of another one: their villages keep their code, and are looked for there first. */
+export const CARVED_FROM: Partial<Record<DistrictId, DistrictId>> = { sankoo: 'kargil' };
 
 export const OFFICIAL_VILLAGES: OfficialVillage[] = (Object.keys(ROWS) as DistrictId[]).flatMap(district =>
   ROWS[district].map(([subdivision, block, name, code, gazette]) => ({

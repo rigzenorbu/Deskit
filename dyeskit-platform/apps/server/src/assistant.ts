@@ -99,7 +99,7 @@ function slice(ctx: AssistantContext, a: Args, opts: { allRounds?: boolean } = {
   const v = a.village ? findVillage(ctx, a.village) : null;
   if (a.village && !v) throw new ToolError(`No village called “${a.village}” among the villages you can see.`);
   const d = !v && a.district ? findDistrict(a.district) : null;
-  if (a.district && !v && !d) throw new ToolError(`“${a.district}” is not one of the 7 districts: ${DISTRICTS.map(x => x.name).join(', ')}.`);
+  if (a.district && !v && !d) throw new ToolError(`“${a.district}” is not one of the ${DISTRICTS.length} districts: ${DISTRICTS.map(x => x.name).join(', ')}.`);
   const rows = ctx.rows.filter(r => (opts.allRounds || !ctx.roundId || r.roundId === ctx.roundId)
     && (!v || r.villageId === v.id) && (!d || r.district === d.id));
   const villages = ctx.villages.filter(x => (!v || x.id === v.id) && (!d || x.district === d.id));
@@ -155,7 +155,7 @@ const TOOLS: Record<string, { description: string; props: Record<string, unknown
   },
 
   compare_districts: {
-    description: 'The seven districts side by side: score, households surveyed, villages surveyed and weakest dimension.',
+    description: 'The eight districts side by side: score, households surveyed, villages surveyed and weakest dimension.',
     props: {},
     run(ctx) {
       const s = slice(ctx, {});
@@ -549,7 +549,7 @@ How to answer — for a busy field supervisor:
 - Say clearly when a result is not yet reliable, a group is under 10 households, or few households answered a question.
 - The person can see only their own villages; the tools are already limited to those. Never guess about individual households — the tools only give totals.
 
-The seven districts: ${DISTRICTS.map(d => d.name).join(', ')}. The seven dimensions: ${DIMENSIONS.map(d => `${d.name} (${d.about})`).join('; ')}.
+The eight districts: ${DISTRICTS.map(d => d.name).join(', ')}. The seven dimensions: ${DIMENSIONS.map(d => `${d.name} (${d.about})`).join('; ')}.
 Scoring: each answer has fixed points 0–100 (Don't know / Prefer not to say = ${NEUTRAL_POINTS}); a dimension is the average of its answered questions; a household's score is the average of its dimensions (at least ${HOUSEHOLD_MIN_DIMENSIONS} of 7 needed); villages and districts average their households. Bands: ${BANDS.map(b => `${b.band} ${b.short} from ${b.min}`).join(', ')}. Below ${FLAG_BELOW} is flagged, below ${CRITICAL_BELOW} critical.
 
 The questionnaire (number, type, dimension or "not scored", wording, [answers=points]):

@@ -123,7 +123,7 @@ function StaffHome() {
               </Rise>
               <Rise i={2} style={{ flex: 1, minWidth: 300 }}>
                 <Card>
-                  <Text v="h3">The seven districts</Text>
+                  <Text v="h3">The eight districts</Text>
                   <Text v="small" muted style={{ marginBottom: 12 }}>Average household score · tap to focus</Text>
                   <BarList items={d.districts.map(x => ({
                     key: x.id, label: x.name, value: x.score, color: districtColor(x.id),

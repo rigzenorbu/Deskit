@@ -60,10 +60,22 @@ after(async () => { await app.close(); await db.close(); });
 test('the official village list is in the database, per district', async () => {
   const { rows } = await db.query<{ district: string; n: number }>('SELECT district, count(*)::int AS n FROM villages GROUP BY district');
   const n = Object.fromEntries(rows.map(r => [r.district, r.n]));
-  assert.deepEqual(n, { leh: 44, sham: 27, nubra: 30, changthang: 24, kargil: 81, zanskar: 26, drass: 19 });
+  assert.deepEqual(n, { leh: 44, sham: 27, nubra: 30, changthang: 24, kargil: 45, sankoo: 36, zanskar: 26, drass: 19 });
   assert.equal(rows.reduce((s, r) => s + r.n, 0), OFFICIAL_VILLAGES.length);
   // running the sync again changes nothing
   assert.deepEqual(await syncVillages(db), { added: 0, archived: [] });
+});
+
+test('a village whose district was split keeps its row and its households', async () => {
+  // put Panikhar back as it was before S.O. 284, with a household already surveyed
+  const id = await villageId('sankoo', 'PNK');
+  await db.query(`UPDATE villages SET district='kargil', block='Taisuru' WHERE id=$1`, [id]);
+  const h = await db.query<{ id: number }>(`INSERT INTO households (village_id, seq, code) VALUES ($1, 900, 'K_PNK_900') RETURNING id`, [id]);
+  assert.deepEqual(await syncVillages(db), { added: 0, archived: [] });
+  assert.equal(await villageId('sankoo', 'PNK'), id);
+  const { rows } = await db.query<{ village_id: number; code: string }>('SELECT village_id, code FROM households WHERE id=$1', [h.rows[0].id]);
+  assert.deepEqual(rows[0], { village_id: id, code: 'K_PNK_900' });   // a code already given never changes
+  await db.query('DELETE FROM households WHERE id=$1', [h.rows[0].id]);
 });
 
 test('staff registration waits for approval', async () => {

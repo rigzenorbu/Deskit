@@ -7,7 +7,7 @@ import {
 } from './index';
 
 /* ------------------------------------------------------------ districts */
-test('every district has exactly the villages in the 27 April 2026 notification', () => {
+test('every district has exactly the villages in the April and October 2026 notifications', () => {
   for (const d of DISTRICTS) {
     const official = OFFICIAL_VILLAGES.filter(v => v.district === d.id && !v.extra);
     assert.equal(official.length, d.gazetteVillages, d.name);
@@ -36,13 +36,19 @@ test('villages moved by the notification sit in their new district', () => {
   assert.equal(where('Drass'), 'drass');
   assert.equal(where('Lingshet'), 'leh');
   assert.equal(where('Choskore', 'Kargil'), 'kargil');
-  assert.equal(where('Choskore', 'Taisuru'), 'kargil');
+  assert.equal(where('Choskore', 'Taisuru'), 'sankoo');   // S.O. 284, 16 October 2026
+  assert.equal(where('Karpokhar', 'Taisuru'), 'sankoo');
+  assert.equal(where('G.M.Pore', 'GM Pore'), 'sankoo');
+  assert.equal(where('Trespone', 'TSG'), 'sankoo');
+  assert.equal(where('Kargil'), 'kargil');
 });
 
 test('household codes read DISTRICT_VILLAGE_NUMBER', () => {
   const chl = OFFICIAL_VILLAGES.find(v => v.name === 'Cholglamsar')!;
   assert.equal(householdCode(chl.district, chl.code, 1), 'L_CHL_001');
   assert.equal(householdCode('zanskar', 'PDM', 1234), 'Z_PDM_1234');
+  assert.equal(householdCode('sankoo', 'PNK', 3), 'U_PNK_003');
+  assert.match(householdCode('sankoo', 'PNK', 3), HOUSEHOLD_CODE_PATTERN);
   assert.match(householdCode('drass', 'DRS', 7), HOUSEHOLD_CODE_PATTERN);
 });
 

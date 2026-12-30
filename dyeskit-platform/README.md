@@ -1,7 +1,7 @@
 # DYESKIT — Village Well-Being Platform for Ladakh
 
 A mobile app (Android and iPhone, plus a web version for computers) and its server, for
-collecting household well-being surveys across Ladakh's seven districts and turning them into
+collecting household well-being surveys across Ladakh's eight districts and turning them into
 clear, checkable insights.
 
 Everything is in this one folder. It does not depend on anything outside it: copy or upload
@@ -13,7 +13,7 @@ dyeskit-platform/
 │   ├── mobile/          the app — React Native + Expo (Android, iOS, web)
 │   └── server/          the API — Node.js + Fastify + PostgreSQL
 ├── packages/
-│   └── core/            shared by both: questionnaire, scoring, the 7 districts and
+│   └── core/            shared by both: questionnaire, scoring, the 8 districts and
 │                        251 villages, insights rules, analytics
 ├── docs/
 │   ├── SCORING.md       every point value, generated from the scoring tables
@@ -112,7 +112,9 @@ dyeskit-platform/
 ## Districts and villages
 
 From the Ladakh Gazette notification **S.O. 180 of 27 April 2026**, which created Sham, Nubra,
-Changthang, Zanskar and Drass alongside Leh and Kargil:
+Changthang, Zanskar and Drass alongside Leh and Kargil, and **S.O. 284 of 16 October 2026**
+([Gazette No. 1842](https://egazette.ladakh.gov.in/WriteReadData/2026/1842.pdf)), which created
+Sankoo out of Kargil:
 
 | District | Letter | HQ | Villages |
 |---|---|---|---|
@@ -120,12 +122,14 @@ Changthang, Zanskar and Drass alongside Leh and Kargil:
 | Sham | S | Khaltse | 27 |
 | Nubra | N | Diskit | 30 |
 | Changthang | C | Nyoma | 24 |
-| Kargil | K | Kargil | 80 + Sankoo |
+| Kargil | K | Kargil | 45 |
+| Sankoo | U | Sankoo | 35 + Sankoo village |
 | Zanskar | Z | Padum | 26 |
 | Drass | D | Drass-Ranbirpura | 19 |
 
 The list lives in `packages/core/src/districts.ts`. Blocks and sub-divisions are kept as they were
-(the notification says they continue until notified separately). Where the notification spells a
+(S.O. 180 says they continue until notified separately), except in Sankoo, where S.O. 284 names
+the four tehsils: Sankoo, GM Pore, TSG and Taisuru. Where the notification spells a
 village differently from the district lists (e.g. "Kanjee" for Kanji), both spellings are stored,
 so searching either finds it. The server brings its database in line with this file every time it
 starts — editing the file is all it takes to change the list.
@@ -136,11 +140,13 @@ starts — editing the file is all it takes to change the list.
 L_CHL_014     Leh district · Choglamsar (CHL) · household 14
 Z_PDM_102     Zanskar district · Padum (PDM) · household 102
 K_CHS_003     Kargil district · Choskore in Kargil tehsil (CHS) · household 3
+U_PNK_007     Sankoo district · Panikhar (PNK) · household 7 (U for Suru; S is Sham)
 ```
 
-Each village has a fixed 3-letter code, unique inside its district (Kargil's two villages called
-Choskore are CHS and CHR). The number counts up per village and is given by the server when the
-survey uploads — a phone working offline cannot know the next free number. Codes never repeat.
+Each village has a fixed 3-letter code, unique inside its district (the two villages called
+Choskore are CHS in Kargil and CHR in Sankoo). The number counts up per village and is given by the server when the
+survey uploads — a phone working offline cannot know the next free number. Codes never repeat,
+and a code already given stays: homes surveyed before Sankoo left Kargil keep their `K_` code.
 
 ## Run it on your computer
 

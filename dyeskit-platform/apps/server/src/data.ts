@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {
-  OFFICIAL_VILLAGES, VILLAGE_LOCATIONS, QUESTIONNAIRE_VERSION, applyQuestionConfig, type CustomQuestion, type QuestionConfig, findDuplicates, surveyIssues, type SurveyIssue, SCORING_VERSION, householdCode, scoreHousehold, ageGroupOf,
+  CARVED_FROM, OFFICIAL_VILLAGES, VILLAGE_LOCATIONS, QUESTIONNAIRE_VERSION, applyQuestionConfig, type CustomQuestion, type QuestionConfig, findDuplicates, surveyIssues, type SurveyIssue, SCORING_VERSION, householdCode, scoreHousehold, ageGroupOf,
   type Answers, type HouseholdScore, type SurveyRow, type VillageInfo,
 } from '@dyeskit/core';
 import { audit, type Db, type Queryable } from './db';
@@ -25,6 +25,8 @@ export async function syncVillages(db: Db) {
   let added = 0;
   for (const v of OFFICIAL_VILLAGES) {
     const row = existing.find(r => !used.has(r.id) && r.district === v.district && r.code === v.code)
+      // a village whose district was split keeps its row, and so its households, surveys and staff
+      ?? existing.find(r => !used.has(r.id) && r.official && r.district === CARVED_FROM[v.district] && r.code === v.code)
       ?? existing.find(r => !used.has(r.id) && r.official && r.name.toLowerCase() === v.name.toLowerCase() && r.block === v.block);
     if (row) {
       used.add(row.id);

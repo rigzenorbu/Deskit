@@ -74,7 +74,7 @@ export default function SignIn() {
                   </Animated.View>
                 ))}
               </Row>
-              <Text v="caption" color="rgba(255,255,255,0.7)" style={{ marginTop: 8 }}>Seven dimensions · Seven districts · One picture</Text>
+              <Text v="caption" color="rgba(255,255,255,0.7)" style={{ marginTop: 8 }}>Seven dimensions · Eight districts · One picture</Text>
             </View>
           </LinearGradient>
 

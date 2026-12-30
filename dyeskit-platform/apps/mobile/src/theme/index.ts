@@ -83,7 +83,7 @@ export const scoreColor = (score: number | null | undefined) => {
 export const LEVEL_COLOR = { critical: '#D93F3F', serious: '#EE8A2E', watch: '#D9B12C' } as const;
 
 export const DISTRICT_COLORS: Record<DistrictId, string> = {
-  leh: '#3B6CF0', sham: '#F27A36', nubra: '#22B07D', changthang: '#14A3A8', kargil: '#8A63F0', zanskar: '#E064AA', drass: '#EF5D60',
+  leh: '#3B6CF0', sham: '#F27A36', nubra: '#22B07D', changthang: '#14A3A8', kargil: '#8A63F0', sankoo: '#A9791C', zanskar: '#E064AA', drass: '#EF5D60',
 };
 export const districtColor = (id: string) => DISTRICT_COLORS[id as DistrictId] ?? '#8590AA';
 

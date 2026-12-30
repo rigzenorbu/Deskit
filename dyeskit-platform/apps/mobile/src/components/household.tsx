@@ -152,7 +152,7 @@ export function HouseholdHome() {
               ))}
             </Row>
 
-            <SectionTitle title="The seven districts" sub="Shown once a district has 10 or more surveys" />
+            <SectionTitle title="The eight districts" sub="Shown once a district has 10 or more surveys" />
             <Card>
               <BarList items={d.districts.map(x => ({ key: x.id, label: x.name, value: x.score, color: districtColor(x.id), right: x.score === null ? 'not enough yet' : undefined }))} />
             </Card>

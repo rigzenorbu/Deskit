@@ -2,7 +2,7 @@
  * First-run setup.
  *
  *   SEED_DEMO=true (default when no DATABASE_URL): demo accounts and ~600 demo surveys spread
- *     across all seven districts, so every chart has something to show.
+ *     across all eight districts, so every chart has something to show.
  *   SEED_DEMO=false (production): no demo data. If ADMIN_EMAIL and ADMIN_PASSWORD are set and
  *     there are no users yet, that one admin account is created.
  */
@@ -34,14 +34,14 @@ const DEMO_VILLAGES: [string, string, number, number, number, number, number][] 
   ['nubra', 'TUY', 130, 2900, 34.845, 76.828, 0.52],
   ['changthang', 'DRB', 140, 4000, 34.030, 78.220, 0.44],
   ['changthang', 'NYM', 120, 4180, 33.200, 78.650, 0.47],
-  ['kargil', 'SNK', 220, 2800, 34.300, 76.100, 0.50],
-  ['kargil', 'PNK', 105, 3000, 34.220, 75.940, 0.46],
+  ['sankoo', 'SNK', 220, 2800, 34.300, 76.100, 0.50],
+  ['sankoo', 'PNK', 105, 3000, 34.220, 75.940, 0.46],
   ['kargil', 'SHR', 90, 3100, 34.470, 76.320, 0.48],
   ['zanskar', 'PDM', 170, 3650, 33.466, 76.880, 0.50],
   ['drass', 'DRS', 260, 3280, 34.430, 75.760, 0.41],
 ];
 
-const MUSLIM_MAJORITY = new Set(['kargil', 'drass']);
+const MUSLIM_MAJORITY = new Set(['kargil', 'sankoo', 'drass']);
 
 /** Deterministic random numbers, so the demo data is the same on every machine. */
 function mulberry32(a: number) {
