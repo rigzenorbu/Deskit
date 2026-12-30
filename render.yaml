@@ -1,7 +1,7 @@
 # Free deployment on Render (render.com) — for demos only.
 #
 # Free instances sleep after 15 minutes of inactivity (first visit afterwards takes
-# ~30 seconds to wake) and have NO persistent disk: on every restart the SQLite file
+# ~30 seconds to wake) and have NO persistent disk: on every restart the built-in database
 # is recreated and the demo data is re-seeded. Anything collected on a free instance
 # is lost. That is fine for showing people the app; it is not a place for real
 # household data — see Section 12 of the plan document for real hosting.
@@ -10,21 +10,25 @@
 # "New +" -> "Blueprint" and point it at the repository.
 
 services:
+  # The main demo address (dyeskit.onrender.com): the current app, dyeskit-platform.
+  # No DATABASE_URL, so it uses its own built-in database, created again with demo data on
+  # every restart. Text messages are off, so visitors cannot spend the SMS balance.
+  # (The first version of the app is still in dyeskit-app, but is no longer deployed.)
   - type: web
     name: dyeskit
     runtime: node
     plan: free
-    rootDir: dyeskit-app
-    buildCommand: npm install
-    startCommand: node server/server.js
-    healthCheckPath: /
+    rootDir: dyeskit-platform
+    buildCommand: npm ci && npm run build:web
+    startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: "24.4.1"
-      # Set this in the Render dashboard (not here) to switch the assistant's
-      # language-model planner on:
-      # - key: ANTHROPIC_API_KEY
-      #   sync: false
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: SEED_DEMO
+        value: "true"
 
   # ---------------------------------------------------------------------------
   # The new DYESKIT app (dyeskit-platform) — free demo setup.
